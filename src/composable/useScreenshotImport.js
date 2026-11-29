@@ -2,10 +2,11 @@
 // Разбор скриншота склада: сетка 4 колонки → матчинг иконок → OCR количества.
 
 const SIZE = 48          // размер миниатюры для сравнения (мелкие эмблемы на свитках теряются при 32)
-const WEAK_DIFF = 26     // совпадения хуже этого score помечаются как сомнительные
+const WEAK_DIFF = 24     // совпадения хуже этого score помечаются как сомнительные
 const DISC = 60          // пиксель «различающий», если кандидаты в нём расходятся по цвету сильнее этого (сумма RGB)
 const MIN_PIXELS = 20    // минимум различающих пикселей для уверенного решения
 const MAX_DIFF = 36      // порог схожести (0 — идентично, 255 — противоположно); подберите по логам
+const MAX_ITEM_DIFF = 45 // порог по пикселям самого предмета (без фона): верные ≤ 41, ложные ≥ 49 по логам
 const PAD = 0.1          // срез рамки ячейки (и у эталона, и у скриншота)
 const MIN_RATIO = 0.85   // лучший кандидат должен быть заметно лучше второго, иначе считаем неоднозначным
 const COLS = 4
@@ -111,11 +112,39 @@ async function renderRef({ src, bg }) {
     const dh = img.naturalHeight * s
     full.drawImage(img, (FULL - dw) / 2, (FULL - dh) / 2, dw, dh)
   }
-  full.drawImage(await loadImage(src), 0, 0, FULL, FULL)
+  const srcImg = await loadImage(src)
+  full.drawImage(srcImg, 0, 0, FULL, FULL)
 
   const ctx = makeCanvas(SIZE, SIZE).getContext('2d', { willReadFrequently: true })
-  ctx.drawImage(full.canvas, FULL * PAD, FULL * PAD, FULL * (1 - PAD * 2), FULL * (1 - PAD * 2), 0, 0, SIZE, SIZE)
-  return ctx.getImageData(0, 0, SIZE, SIZE).data
+  const crop = [FULL * PAD, FULL * PAD, FULL * (1 - PAD * 2), FULL * (1 - PAD * 2), 0, 0, SIZE, SIZE]
+  ctx.drawImage(full.canvas, ...crop)
+
+  // маска: где у эталона сама иконка (непрозрачные пиксели src), а не фон
+  const only = makeCanvas(FULL, FULL).getContext('2d')
+  only.drawImage(srcImg, 0, 0, FULL, FULL)
+  const mctx = makeCanvas(SIZE, SIZE).getContext('2d', { willReadFrequently: true })
+  mctx.drawImage(only.canvas, ...crop)
+  const alpha = mctx.getImageData(0, 0, SIZE, SIZE).data
+  const mask = new Uint8Array(SIZE * SIZE)
+  for (let i = 0; i < mask.length; i++) mask[i] = alpha[i * 4 + 3] > 200 ? 1 : 0
+
+  return { data: ctx.getImageData(0, 0, SIZE, SIZE).data, mask }
+}
+
+// Расхождение только по пикселям самого предмета. Общий score разбавлен фоном (он у многих предметов одинаковый),
+// из-за чего незнакомый предмет на таком же фоне выглядит «почти своим».
+function itemDiff(cell, ref) {
+  let sum = 0
+  let n = 0
+  for (let i = 0; i < SIZE * SIZE; i++) {
+    if (!ref.mask[i]) continue
+    if (i % SIZE > SIZE * 0.4 && ((i / SIZE) | 0) > SIZE * 0.62) continue // зона числа
+    sum += Math.abs(cell[i * 4] - ref.data[i * 4]) +
+      Math.abs(cell[i * 4 + 1] - ref.data[i * 4 + 1]) +
+      Math.abs(cell[i * 4 + 2] - ref.data[i * 4 + 2])
+    n++
+  }
+  return n ? sum / n / 3 : 0
 }
 
 // Похожие предметы (свитки на одинаковом фоне) почти целиком совпадают, различается только эмблема.
@@ -149,15 +178,18 @@ function matchItem(img, x, y, cell, refs) {
   const pad = cell * PAD
   const data = pixels(img, x + pad, y + pad, cell - pad * 2, cell - pad * 2)
   const ranked = refs
-    .map(r => ({ id: r.id, own: r.own, data: r.data, score: diff(data, r.data) }))
+    .map(r => ({ id: r.id, own: r.own, data: r.data, mask: r.mask, score: diff(data, r.data) }))
     .sort((a, b) => a.score - b.score)
 
   const best = ranked[0]
   if (!best || best.score > MAX_DIFF) return { id: null, score: best?.score } // чужой предмет
 
   const close = ranked.filter(c => c.score <= best.score * 1.5 + 5).slice(0, 4)
-  if (close.length === 1) return { id: best.id, own: best.own, score: best.score }
-  return tieBreak(data, close)
+  const res = close.length === 1 ? { id: best.id, own: best.own, score: best.score } : tieBreak(data, close)
+  if (!res.id) return res
+
+  const itemScore = itemDiff(data, ranked.find(c => c.id === res.id))
+  return itemScore > MAX_ITEM_DIFF ? { id: null, score: res.score, itemScore } : { ...res, itemScore }
 }
 
 // --- OCR ---
@@ -175,7 +207,7 @@ async function getWorker() {
 }
 
 // Белый текст с тёмной обводкой → чёрный текст на белом
-function countCanvas(img, x, y, cell) {
+function countCanvas(img, x, y, cell, threshold = 190) {
   const sx = x + cell * 0.3
   const sy = y + cell * 0.72
   const sw = cell * 0.65
@@ -186,7 +218,7 @@ function countCanvas(img, x, y, cell) {
   ctx.drawImage(img, sx, sy, sw, sh, 0, 0, canvas.width, canvas.height)
   const im = ctx.getImageData(0, 0, canvas.width, canvas.height)
   for (let i = 0; i < im.data.length; i += 4) {
-    const white = im.data[i] > 190 && im.data[i + 1] > 190 && im.data[i + 2] > 190
+    const white = im.data[i] > threshold && im.data[i + 1] > threshold && im.data[i + 2] > threshold
     const v = white ? 0 : 255
     im.data[i] = im.data[i + 1] = im.data[i + 2] = v
   }
@@ -204,13 +236,17 @@ function countCanvas(img, x, y, cell) {
 
 async function readCount(img, x, y, cell) {
   const worker = await getWorker()
-  const canvas = countCanvas(img, x, y, cell)
-  for (const psm of ['7', '8']) { // строка, затем одно слово — вторая попытка спасает одиночные цифры
-    await worker.setParameters({ tessedit_pageseg_mode: psm })
-    const { data } = await worker.recognize(canvas)
-    console.debug('count', psm, JSON.stringify(data.text))
-    const n = parseInt(data.text.replace(/\D/g, ''), 10)
-    if (!Number.isNaN(n)) return n
+  // на мелких скриншотах белый текст размыт и не проходит порог 190 — пробуем мягче;
+  // для каждого порога: строка, затем одно слово (спасает одиночные цифры)
+  for (const threshold of [190, 160]) {
+    const canvas = countCanvas(img, x, y, cell, threshold)
+    for (const psm of ['7', '8']) {
+      await worker.setParameters({ tessedit_pageseg_mode: psm })
+      const { data } = await worker.recognize(canvas)
+      console.debug('count', threshold, psm, JSON.stringify(data.text))
+      const n = parseInt(data.text.replace(/\D/g, ''), 10)
+      if (!Number.isNaN(n)) return n
+    }
   }
   return null
 }
@@ -229,8 +265,8 @@ export async function parseWarehouse(files, items, onProgress = () => {}, decoys
   // decoys — предметы других калькуляторов: участвуют в сравнении, но в результат не попадают.
   // Так чужой свиток на том же фоне находит «свою» ближайшую иконку и отбрасывается.
   const refs = await Promise.all([
-    ...items.map(async it => ({ id: it.id, own: true, data: await renderRef(it) })),
-    ...decoys.map(async it => ({ id: it.id, own: false, data: await renderRef(it) })),
+    ...items.map(async it => ({ id: it.id, own: true, ...(await renderRef(it)) })),
+    ...decoys.map(async it => ({ id: it.id, own: false, ...(await renderRef(it)) })),
   ])
 
   const found = {}
