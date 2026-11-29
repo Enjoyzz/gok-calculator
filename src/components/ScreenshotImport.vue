@@ -17,10 +17,22 @@ const props = defineProps({
 const emit = defineEmits(['import'])
 
 const input = ref(null)
-const reset = ref(false) // true — предметы, которых нет на скриншоте, обнуляются
 const loading = ref(false)
 const snackbar = ref(false)
 const message = ref('')
+const resetMissing = ref(true) // true — предметы, которых нет на скриншоте, обнуляются
+
+const toRef = i => ({ id: i.id, src: i.icon.src, bg: i.icon.bg })
+
+function buildMessage({ found, weakNames, unreadNames }) {
+  if (found) {
+    return `Распознано предметов: ${found}.`
+      + (weakNames ? ` Проверьте: ${weakNames}.` : '')
+      + (unreadNames ? ` Не прочитано количество: ${unreadNames}.` : '')
+  }
+  if (resetMissing.value) return 'Ничего не распознано, предметы сброшены'
+  return 'Подходящие предметы не найдены'
+}
 
 async function onFiles(e) {
   const files = [...e.target.files]
@@ -29,22 +41,20 @@ async function onFiles(e) {
 
   loading.value = true
   try {
-    const toRef = i => ({ id: i.id, src: i.icon.src, bg: i.icon.bg })
     const own = props.items.filter(i => i.icon?.src)
     const ownIds = new Set(own.map(i => i.id))
     // предметы других калькуляторов; одинаковые id (medal, chest, forage) — те же иконки, их пропускаем
     const decoys = allItems.filter(i => i.icon?.src && !ownIds.has(i.id))
-    const { counts, weak = [] } = await parseWarehouse(files, own.map(toRef), undefined, decoys.map(toRef))
+    const { counts, weak = [], unread = [] } = await parseWarehouse(files, own.map(toRef), undefined, decoys.map(toRef))
+
     const found = Object.keys(counts).length
-    // сначала обнуляем (если включён switch), потом поверх записываем найденное
-    const zeros = reset.value ? Object.fromEntries(own.map(i => [i.id, 0])) : {}
-    if (found || reset.value) emit('import', { ...zeros, ...counts })
-    const weakNames = weak.map(id => own.find(i => i.id === id)?.name ?? id).join(', ')
-    message.value = found
-      ? `Распознано предметов: ${found}.` + (weakNames ? ` Проверьте: ${weakNames}.` : '')
-      : reset.value
-        ? 'Ничего не распознано, предметы сброшены'
-        : 'Подходящие предметы не найдены'
+    // сначала обнуляем (если включено), потом поверх записываем найденное
+    const zeros = resetMissing.value ? Object.fromEntries(own.map(i => [i.id, 0])) : {}
+    const payload = { ...zeros, ...counts }
+    if (Object.keys(payload).length) emit('import', payload)
+
+    const names = ids => ids.map(id => own.find(i => i.id === id)?.name ?? id).join(', ')
+    message.value = buildMessage({ found, weakNames: names(weak), unreadNames: names(unread) })
   } catch (err) {
     console.error(err)
     message.value = 'Не удалось обработать скриншот'
@@ -67,8 +77,8 @@ async function onFiles(e) {
       Заполнить по скриншоту
     </v-btn>
     <v-switch
-      v-model="reset"
-      label="Сбросить остальные предметы"
+      v-model="resetMissing"
+      label="Сбрасывать значения предметов, которых нет на скриншоте"
       color="primary"
       density="compact"
       hide-details
