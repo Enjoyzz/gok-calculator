@@ -245,9 +245,9 @@ function keepDigitBlobs(text, w, h, digitH) {
 
 // Белый текст с тёмной обводкой → чёрный текст на белом
 function countCanvas(img, x, y, cell, threshold = 190) {
-  const sx = x + cell * 0.3
+  const sx = x + cell * 0.1 // 5–6-значные числа (18352) начинаются уже около 0.25 ширины ячейки
   const sy = y + cell * 0.72
-  const sw = cell * 0.65
+  const sw = cell * 0.85
   const sh = cell * 0.25
   const scale = Math.min(4, Math.max(1.5, 300 / cell)) // высота цифр ~60px при любом разрешении скриншота
   const canvas = makeCanvas(Math.round(sw * scale), Math.round(sh * scale))
