@@ -6,7 +6,7 @@ const WEAK_DIFF = 24     // совпадения хуже этого score по�
 const DISC = 60          // пиксель «различающий», если кандидаты в нём расходятся по цвету сильнее этого (сумма RGB)
 const MIN_PIXELS = 20    // минимум различающих пикселей для уверенного решения
 const MAX_DIFF = 36      // порог схожести (0 — идентично, 255 — противоположно); подберите по логам
-const MAX_COMBINED = 95  // itemScore + 2 * score: верные ≤ 92, ложные ≥ 98 по логам (десктоп и телефон)
+const MAX_COMBINED = 100  // itemScore + 2 * score: верные ≤ 99, ложные ≥ 100 по логам (десктоп и телефон)
 const PAD = 0.1          // срез рамки ячейки (и у эталона, и у скриншота)
 const MIN_RATIO = 0.85   // лучший кандидат должен быть заметно лучше второго, иначе считаем неоднозначным
 const COLS = 4
@@ -245,9 +245,9 @@ function keepDigitBlobs(text, w, h, digitH) {
 
 // Белый текст с тёмной обводкой → чёрный текст на белом
 function countCanvas(img, x, y, cell, threshold = 190) {
-  const sx = x + cell * 0.3
+  const sx = x + cell * 0.1 // 5–6-значные числа (18352) начинаются уже около 0.25 ширины ячейки
   const sy = y + cell * 0.72
-  const sw = cell * 0.65
+  const sw = cell * 0.85
   const sh = cell * 0.25
   const scale = Math.min(4, Math.max(1.5, 300 / cell)) // высота цифр ~60px при любом разрешении скриншота
   const canvas = makeCanvas(Math.round(sw * scale), Math.round(sh * scale))
