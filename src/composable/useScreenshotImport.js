@@ -2,7 +2,7 @@
 // Разбор скриншота склада: сетка 4 колонки → матчинг иконок → OCR количества.
 
 const SIZE = 48          // размер миниатюры для сравнения (мелкие эмблемы на свитках теряются при 32)
-const WEAK_DIFF = 20     // совпадения хуже этого score помечаются как сомнительные
+const WEAK_DIFF = 26     // совпадения хуже этого score помечаются как сомнительные
 const DISC = 60          // пиксель «различающий», если кандидаты в нём расходятся по цвету сильнее этого (сумма RGB)
 const MIN_PIXELS = 20    // минимум различающих пикселей для уверенного решения
 const MAX_DIFF = 36      // порог схожести (0 — идентично, 255 — противоположно); подберите по логам
@@ -191,14 +191,28 @@ function countCanvas(img, x, y, cell) {
     im.data[i] = im.data[i + 1] = im.data[i + 2] = v
   }
   ctx.putImageData(im, 0, 0)
-  return canvas
+
+  // Tesseract плохо читает цифры, прижатые к краю картинки (особенно одиночные) — добавляем белое поле
+  const margin = 24
+  const out = makeCanvas(canvas.width + margin * 2, canvas.height + margin * 2)
+  const octx = out.getContext('2d')
+  octx.fillStyle = '#fff'
+  octx.fillRect(0, 0, out.width, out.height)
+  octx.drawImage(canvas, margin, margin)
+  return out
 }
 
 async function readCount(img, x, y, cell) {
   const worker = await getWorker()
-  const { data } = await worker.recognize(countCanvas(img, x, y, cell))
-  const n = parseInt(data.text.replace(/\D/g, ''), 10)
-  return Number.isNaN(n) ? null : n
+  const canvas = countCanvas(img, x, y, cell)
+  for (const psm of ['7', '8']) { // строка, затем одно слово — вторая попытка спасает одиночные цифры
+    await worker.setParameters({ tessedit_pageseg_mode: psm })
+    const { data } = await worker.recognize(canvas)
+    console.debug('count', psm, JSON.stringify(data.text))
+    const n = parseInt(data.text.replace(/\D/g, ''), 10)
+    if (!Number.isNaN(n)) return n
+  }
+  return null
 }
 
 export async function terminateOcr() {
@@ -220,6 +234,7 @@ export async function parseWarehouse(files, items, onProgress = () => {}, decoys
   ])
 
   const found = {}
+  const unread = [] // предмет найден, но число не прочиталось
   let unknown = 0
 
   for (const [fi, file] of files.entries()) {
@@ -236,6 +251,7 @@ export async function parseWarehouse(files, items, onProgress = () => {}, decoys
         if (found[m.id] && found[m.id].score <= m.score) continue
         const n = await readCount(bitmap, x, y, cell)
         if (n != null) found[m.id] = { n, score: m.score }
+        else unread.push(m.id)
       }
     }
     onProgress((fi + 1) / files.length)
@@ -243,5 +259,5 @@ export async function parseWarehouse(files, items, onProgress = () => {}, decoys
 
   const counts = Object.fromEntries(Object.entries(found).map(([id, f]) => [id, f.n]))
   const weak = Object.keys(found).filter(id => found[id].score > WEAK_DIFF) // стоит перепроверить глазами
-  return { counts, weak, unknown }
+  return { counts, weak, unread, unknown }
 }
