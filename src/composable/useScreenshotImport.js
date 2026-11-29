@@ -6,7 +6,7 @@ const WEAK_DIFF = 24     // совпадения хуже этого score по�
 const DISC = 60          // пиксель «различающий», если кандидаты в нём расходятся по цвету сильнее этого (сумма RGB)
 const MIN_PIXELS = 20    // минимум различающих пикселей для уверенного решения
 const MAX_DIFF = 36      // порог схожести (0 — идентично, 255 — противоположно); подберите по логам
-const MAX_ITEM_DIFF = 45 // порог по пикселям самого предмета (без фона): верные ≤ 41, ложные ≥ 49 по логам
+const MAX_COMBINED = 95  // itemScore + 2 * score: верные ≤ 92, ложные ≥ 98 по логам (десктоп и телефон)
 const PAD = 0.1          // срез рамки ячейки (и у эталона, и у скриншота)
 const MIN_RATIO = 0.85   // лучший кандидат должен быть заметно лучше второго, иначе считаем неоднозначным
 const COLS = 4
@@ -188,8 +188,11 @@ function matchItem(img, x, y, cell, refs) {
   const res = close.length === 1 ? { id: best.id, own: best.own, score: best.score } : tieBreak(data, close)
   if (!res.id) return res
 
+  // Тонкие предметы (сетки, верёвка) дают высокий itemScore из-за сдвига на 1–2 px, но у них хороший общий score;
+  // ложные совпадения (предмета нет в конфигах) плохи по обоим. Поэтому смотрим на сумму.
   const itemScore = itemDiff(data, ranked.find(c => c.id === res.id))
-  return itemScore > MAX_ITEM_DIFF ? { id: null, score: res.score, itemScore } : { ...res, itemScore }
+  const combined = itemScore + 2 * res.score
+  return combined > MAX_COMBINED ? { id: null, score: res.score, itemScore, combined } : { ...res, itemScore, combined }
 }
 
 // --- OCR ---
@@ -206,21 +209,60 @@ async function getWorker() {
   return ocrWorker
 }
 
+// В кадр с числом попадает лишнее: светлый мех/крапинки иконки и угол рамки читаются как лишние цифры
+// («754» вместо «75», «412» вместо «112»). Оставляем только пятна размером с цифру, не касающиеся края кадра.
+function keepDigitBlobs(text, w, h, digitH) {
+  const seen = new Uint8Array(w * h)
+  for (let start = 0; start < text.length; start++) {
+    if (!text[start] || seen[start]) continue
+
+    const pts = [start]
+    seen[start] = 1
+    let minX = w, maxX = 0, minY = h, maxY = 0
+    for (let k = 0; k < pts.length; k++) { // обход в ширину, 8 соседей
+      const x = pts[k] % w
+      const y = (pts[k] / w) | 0
+      minX = Math.min(minX, x); maxX = Math.max(maxX, x)
+      minY = Math.min(minY, y); maxY = Math.max(maxY, y)
+      for (let dy = -1; dy <= 1; dy++) {
+        for (let dx = -1; dx <= 1; dx++) {
+          const nx = x + dx
+          const ny = y + dy
+          if (nx < 0 || ny < 0 || nx >= w || ny >= h) continue
+          const ni = ny * w + nx
+          if (text[ni] && !seen[ni]) { seen[ni] = 1; pts.push(ni) }
+        }
+      }
+    }
+
+    const bw = maxX - minX + 1
+    const bh = maxY - minY + 1
+    const touchesEdge = minX === 0 || minY === 0 || maxX === w - 1 || maxY === h - 1
+    const isDigit = !touchesEdge && bh >= digitH * 0.6 && bh <= digitH * 1.5 && bw <= bh * 2.5
+    if (!isDigit) for (const i of pts) text[i] = 0
+  }
+}
+
 // Белый текст с тёмной обводкой → чёрный текст на белом
 function countCanvas(img, x, y, cell, threshold = 190) {
   const sx = x + cell * 0.3
   const sy = y + cell * 0.72
   const sw = cell * 0.65
   const sh = cell * 0.25
-  const scale = 4
+  const scale = Math.min(4, Math.max(1.5, 300 / cell)) // высота цифр ~60px при любом разрешении скриншота
   const canvas = makeCanvas(Math.round(sw * scale), Math.round(sh * scale))
   const ctx = canvas.getContext('2d', { willReadFrequently: true })
   ctx.drawImage(img, sx, sy, sw, sh, 0, 0, canvas.width, canvas.height)
   const im = ctx.getImageData(0, 0, canvas.width, canvas.height)
-  for (let i = 0; i < im.data.length; i += 4) {
-    const white = im.data[i] > threshold && im.data[i + 1] > threshold && im.data[i + 2] > threshold
-    const v = white ? 0 : 255
-    im.data[i] = im.data[i + 1] = im.data[i + 2] = v
+  const text = new Uint8Array(canvas.width * canvas.height)
+  for (let i = 0; i < text.length; i++) {
+    const o = i * 4
+    text[i] = im.data[o] > threshold && im.data[o + 1] > threshold && im.data[o + 2] > threshold ? 1 : 0
+  }
+  keepDigitBlobs(text, canvas.width, canvas.height, 0.155 * cell * scale)
+  for (let i = 0; i < text.length; i++) {
+    const v = text[i] ? 0 : 255
+    im.data[i * 4] = im.data[i * 4 + 1] = im.data[i * 4 + 2] = v
   }
   ctx.putImageData(im, 0, 0)
 
@@ -236,19 +278,22 @@ function countCanvas(img, x, y, cell, threshold = 190) {
 
 async function readCount(img, x, y, cell) {
   const worker = await getWorker()
-  // на мелких скриншотах белый текст размыт и не проходит порог 190 — пробуем мягче;
-  // для каждого порога: строка, затем одно слово (спасает одиночные цифры)
-  for (const threshold of [190, 160]) {
-    const canvas = countCanvas(img, x, y, cell, threshold)
-    for (const psm of ['7', '8']) {
-      await worker.setParameters({ tessedit_pageseg_mode: psm })
-      const { data } = await worker.recognize(canvas)
-      console.debug('count', threshold, psm, JSON.stringify(data.text))
-      const n = parseInt(data.text.replace(/\D/g, ''), 10)
-      if (!Number.isNaN(n)) return n
-    }
+  const reads = new Map() // цифры → сколько раз прочитались
+  // Голосование: одиночное чтение может обрезать число («7» вместо «75»), поэтому ждём двух одинаковых результатов.
+  // Разные пороги бинаризации и режимы (строка / одно слово) дают независимые попытки.
+  for (const [threshold, psm] of [[190, '7'], [160, '7'], [190, '8'], [160, '8']]) {
+    await worker.setParameters({ tessedit_pageseg_mode: psm })
+    const { data } = await worker.recognize(countCanvas(img, x, y, cell, threshold))
+    console.debug('count', threshold, psm, JSON.stringify(data.text))
+    const digits = data.text.replace(/\D/g, '')
+    if (!digits) continue
+    const votes = (reads.get(digits) ?? 0) + 1
+    reads.set(digits, votes)
+    if (votes >= 2) return parseInt(digits, 10)
   }
-  return null
+  // согласия нет — самое частое, при равенстве самое длинное (обрезанное чтение короче настоящего)
+  const best = [...reads].sort((a, b) => b[1] - a[1] || b[0].length - a[0].length)[0]
+  return best ? parseInt(best[0], 10) : null
 }
 
 export async function terminateOcr() {
