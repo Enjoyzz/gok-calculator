@@ -56,6 +56,7 @@ async function onFiles(e) {
 </script>
 
 <template>
+<div>
   <div class="d-flex flex-wrap align-center ga-3">
     <v-btn
       variant="tonal"
@@ -75,4 +76,5 @@ async function onFiles(e) {
   </div>
   <input ref="input" type="file" accept="image/*" multiple hidden @change="onFiles">
   <v-snackbar v-model="snackbar" timeout="4000">{{ message }}</v-snackbar>
+</div>
 </template>
