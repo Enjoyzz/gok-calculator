@@ -1,84 +1,107 @@
-<script setup lang="ts">
-import { computed, ref } from 'vue';
+<script setup>
+import {computed, ref, watch} from 'vue';
 import InventoryPicker from './InventoryPicker.vue';
 import PieceGrid from './PieceGrid.vue';
-import { solve, maskFromGrid, type Kind, type Variant } from './solver';
+import {solve} from './solver';
+import {ICONS} from './icons';
 
-const inventory = ref<Kind[]>([]);
-const busy = ref<boolean[][]>(Array.from({ length: 5 }, () => Array(5).fill(false)));
-const variants = ref<Variant[]>([]);
+const inventory = ref([]);
+const variants = ref([]);
 const selected = ref(0);
+const calculated = ref(false);
 
-const colors = computed(() => Object.fromEntries(inventory.value.map(k => [k.id, k.color])));
+const colors = computed(() =>
+  Object.fromEntries(inventory.value.map((k) => [k.id, k.color])),
+);
+
+// сколько штук каждого типа использовано в выбранном варианте
+const usedCounts = computed(() => {
+  const res = {};
+  const v = variants.value[selected.value];
+  if (!v) return res;
+  v.placements.forEach((p) => (res[p.kindId] = (res[p.kindId] || 0) + 1));
+  return res;
+});
 
 function calc() {
-  variants.value = solve(inventory.value, maskFromGrid(busy.value), 5);
+  variants.value = solve(inventory.value, 0, 6);
   selected.value = 0;
+  calculated.value = true;
 }
 
-const toggle = (r: number, c: number) => (busy.value[r][c] = !busy.value[r][c]);
+// результат устаревает при изменении наличия
+watch(inventory, () => {
+  variants.value = [];
+  calculated.value = false;
+}, {deep: true});
 
-const stats = (v: Variant) => {
-  const byColor: Record<string, number> = { red: 0, green: 0, blue: 0 };
-  v.placements.forEach(p => byColor[colors.value[p.kindId]]++);
+const stats = (v) => {
+  const byColor = {red: 0, blue: 0, green: 0};
+  v.placements.forEach((p) => byColor[colors.value[p.kindId]]++);
   const filled = v.placements.reduce((s, p) => s + p.cells.length, 0);
-  return { byColor, filled };
+  return {byColor, filled};
 };
 </script>
 
 <template>
-  <div class="page">
-    <InventoryPicker v-model="inventory" />
+  <v-container>
+    <InventoryPicker v-model="inventory" :used="usedCounts"/>
 
-    <h4>Занятые клетки (клик — переключить)</h4>
-    <div class="busy">
-      <template v-for="r in 5" :key="r">
-        <button
-          v-for="c in 5"
-          :key="c"
-          :class="{ on: busy[r - 1][c - 1] }"
-          @click="toggle(r - 1, c - 1)"
-        />
-      </template>
-    </div>
+    <v-btn
+      class="my-4"
+      color="primary"
+      size="large"
+      block
+      :disabled="!inventory.length"
+      @click="calc"
+    >
+      Рассчитать
+    </v-btn>
 
-    <button class="calc" :disabled="!inventory.length" @click="calc">Рассчитать</button>
+    <v-alert v-if="calculated && !variants.length" type="info" variant="tonal">
+      Ничего не поместилось
+    </v-alert>
 
     <template v-if="variants.length">
       <PieceGrid
         :placements="variants[selected].placements"
         :colors="colors"
-        :busy="busy"
         :cell="60"
       />
 
-      <div class="variants">
-        <button
-          v-for="(v, i) in variants"
-          :key="i"
-          :class="{ active: i === selected }"
-          @click="selected = i"
-        >
-          <PieceGrid :placements="v.placements" :colors="colors" :busy="busy" :cell="10" />
-          <b>{{ i === 0 ? 'Лучший' : `Вариант ${i + 1}` }}</b>
-          <span>
-            🔴{{ stats(v).byColor.red }} 🟢{{ stats(v).byColor.green }} 🔵{{ stats(v).byColor.blue }}
-          </span>
-          <small>{{ stats(v).filled }}/25 · {{ v.score }} оч.</small>
-        </button>
-      </div>
-    </template>
-    <p v-else-if="variants && !inventory.length">Добавь фигуры в наличие</p>
-  </div>
-</template>
+      <v-item-group v-model="selected" mandatory class="mt-4">
+        <v-row dense>
+          <v-col v-for="(v, i) in variants" :key="i" cols="6" sm="4">
+            <v-item v-slot="{ isSelected, toggle }" :value="i">
+              <v-card
+                :color="isSelected ? 'primary' : undefined"
+                :variant="isSelected ? 'tonal' : 'outlined'"
+                class="pa-2 text-center"
+                @click="toggle"
+                variant="flat"
+              >
+                <div class="d-flex justify-center">
+                  <PieceGrid :placements="v.placements" :colors="colors" :cell="14" :framed="false"/>
+                </div>
+                <div class="text-subtitle-2 mt-1">
+                  {{ i === 0 ? 'Лучший' : `Вариант ${i + 1}` }}
+                </div>
 
-<style scoped>
-.page { max-width: 480px; margin: 0 auto; padding: 16px; }
-.busy { display: grid; grid-template-columns: repeat(5, 32px); gap: 2px; margin: 8px 0; }
-.busy button { width: 32px; height: 32px; background: #e5e7eb; border: 0; }
-.busy button.on { background: #374151; }
-.calc { margin: 12px 0; padding: 8px 16px; }
-.variants { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
-.variants button { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 8px; }
-.variants button.active { outline: 2px solid #0f3a5f; }
-</style>
+                <div class="d-flex justify-center ga-1 my-1">
+                  <v-chip v-for="c in ['red', 'green', 'blue']" :key="c" size="x-small" label>
+                    <template #prepend>
+                      <img :src="ICONS[c]" width="14" height="14" alt="" class="mr-1"/>
+                    </template>
+                    {{ stats(v).byColor[c] }}
+                  </v-chip>
+                </div>
+
+                <div class="text-caption">{{ stats(v).filled }}/25</div>
+              </v-card>
+            </v-item>
+          </v-col>
+        </v-row>
+      </v-item-group>
+    </template>
+  </v-container>
+</template>

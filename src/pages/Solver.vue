@@ -1,5 +1,5 @@
 <script setup>
-import petIcon from '@/assets/pet/petking/spt_5408_408.png';
+import icon from '@/assets/runes/spt_511_8705.png';
 import {useHead} from "@unhead/vue";
 import SolverView from "@/components/Solver/SolverView.vue";
 
@@ -7,11 +7,11 @@ definePage({
   path: '/solver',
   name: 'Solver',
   meta: {
-    title: 'Решители',
+    title: 'Руны в ЦД',
     sidebar: true,
     groups: ['calc'],
     extendedTitle: 'Решатель рун в Царстве Душ',
-    icon: petIcon,
+    icon: icon,
     order: 40,
   },
 });
@@ -25,7 +25,7 @@ useHead({
     {name: 'description', content: description},
     {property: 'og:description', content: description},
     {property: 'og:title', content: title},
-    {property: 'og:image', content: petIcon},
+    {property: 'og:image', content: icon},
   ]
 })
 const tab = ref('calc')

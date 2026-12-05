@@ -1,34 +1,33 @@
-<script setup lang="ts">
+<script setup>
 import { computed } from 'vue';
-import type { Cell } from './solver';
+import { ICONS } from './icons';
 
-const props = withDefaults(
-  defineProps<{ cells: Cell[]; color: string; cell?: number }>(),
-  { cell: 14 },
-);
+const props = defineProps({
+  cells: { type: Array, required: true },
+  color: { type: String, required: true },
+  cell: { type: Number, default: 24 },
+});
 
-const PALETTE: Record<string, string> = { red: '#dc2626', blue: '#2563eb', green: '#059669' };
-const rows = computed(() => Math.max(...props.cells.map(c => c[0])) + 1);
-const cols = computed(() => Math.max(...props.cells.map(c => c[1])) + 1);
-const has = (r: number, c: number) => props.cells.some(([y, x]) => y === r && x === c);
+const rows = computed(() => Math.max(...props.cells.map((c) => c[0])) + 1);
+const cols = computed(() => Math.max(...props.cells.map((c) => c[1])) + 1);
+const has = (r, c) => props.cells.some(([y, x]) => y === r && x === c);
+
+const cellStyle = (r, c) => ({
+  width: props.cell + 'px',
+  height: props.cell + 'px',
+  backgroundImage: has(r, c) ? `url(${ICONS[props.color]})` : 'none',
+  backgroundSize: '100% 100%',
+});
 </script>
 
 <template>
   <div class="shape" :style="{ gridTemplateColumns: `repeat(${cols}, ${cell}px)` }">
     <template v-for="r in rows" :key="r">
-      <div
-        v-for="c in cols"
-        :key="c"
-        :style="{
-          width: cell + 'px',
-          height: cell + 'px',
-          background: has(r - 1, c - 1) ? PALETTE[color] : 'transparent',
-        }"
-      />
+      <div v-for="c in cols" :key="c" :style="cellStyle(r - 1, c - 1)" />
     </template>
   </div>
 </template>
 
 <style scoped>
-.shape { display: grid; gap: 1px; width: max-content; }
+.shape { display: grid; width: max-content;  gap: 2px; }
 </style>

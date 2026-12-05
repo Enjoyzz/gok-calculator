@@ -1,73 +1,125 @@
-<script setup lang="ts">
+<script setup>
 import { computed, ref } from 'vue';
 import ShapePreview from './ShapePreview.vue';
 import { SHAPES } from './shapes';
-import type { Kind } from './solver';
+import { ICONS, COLORS } from './icons';
 
-const inventory = defineModel<Kind[]>({ required: true });
+const inventory = defineModel({ type: Array, required: true });
 
+const props = defineProps({
+  used: { type: Object, default: () => ({}) }, // kindId -> сколько штук использовано
+});
+
+const dialog = ref(false);
 const size = ref(4);
-const color = ref<'red' | 'blue' | 'green'>('red');
+const color = ref('red');
 const shapes = computed(() => SHAPES[size.value]);
 
-const idOf = (i: number) => `${color.value}-${size.value}-${i}`;
+const idOf = (i) => `${color.value}-${size.value}-${i}`;
 
-function add(i: number) {
+function add(i) {
   const id = idOf(i);
-  const found = inventory.value.find(k => k.id === id);
+  const found = inventory.value.find((k) => k.id === id);
   if (found) found.count++;
   else inventory.value.push({ id, color: color.value, cells: shapes.value[i], count: 1 });
 }
 
-function change(k: Kind, d: number) {
-  k.count += d;
-  if (k.count <= 0) inventory.value = inventory.value.filter(x => x.id !== k.id);
+// убрать один экземпляр
+function remove(kind) {
+  kind.count--;
+  if (kind.count <= 0) inventory.value = inventory.value.filter((x) => x.id !== kind.id);
 }
 
-const countOf = (i: number) => inventory.value.find(k => k.id === idOf(i))?.count ?? 0;
+const countOf = (i) => inventory.value.find((k) => k.id === idOf(i))?.count ?? 0;
+
+const hasResult = computed(() => Object.keys(props.used).length > 0);
+const usedTotal = computed(() => Object.values(props.used).reduce((s, n) => s + n, 0));
+
+// каждый экземпляр отдельным элементом; первые N экземпляров типа считаются использованными
+const pieces = computed(() =>
+  inventory.value.flatMap((k) =>
+    Array.from({ length: k.count }, (_, n) => ({
+      key: `${k.id}-${n}`,
+      kind: k,
+      used: n < (props.used[k.id] ?? 0),
+    })),
+  ),
+);
 </script>
 
 <template>
   <section>
-    <div class="row">
-      <button v-for="s in 5" :key="s" :class="{ on: s === size }" @click="size = s">{{ s }}</button>
+    <v-btn color="primary" @click="dialog = true">Добавить фигуры</v-btn>
+
+    <h4 class="mt-4">
+      В наличии
+      <small v-if="pieces.length">(клик по фигуре — удалить)</small>
+      <small v-if="hasResult"> · использовано {{ usedTotal }} из {{ pieces.length }}</small>
+    </h4>
+
+    <p v-if="!pieces.length" class="text-medium-emphasis">Пока пусто</p>
+    <div class="inventory">
+      <v-btn
+        v-for="p in pieces"
+        :key="p.key"
+        class="piece"
+        :class="{ unused: hasResult && !p.used }"
+        :variant="p.used ? 'tonal' : 'flat'"
+        :color="p.used ? 'amber-darken-2' : undefined"
+        min-width="0"
+        title="Удалить"
+        @click="remove(p.kind)"
+      >
+        <ShapePreview :cells="p.kind.cells" :color="p.kind.color" :cell="16" />
+      </v-btn>
     </div>
 
-    <div class="row">
-      <button
-        v-for="c in (['red', 'blue', 'green'] as const)"
-        :key="c"
-        :class="['dot', c, { on: c === color }]"
-        @click="color = c"
-      />
-    </div>
+    <v-dialog v-model="dialog" max-width="520" scrollable>
+      <v-card title="Добавить фигуры">
+        <v-card-text>
+          <div class="text-caption mb-1">Размер</div>
+          <v-btn-toggle v-model="size" mandatory divided color="primary" class="mb-4">
+            <v-btn v-for="s in 5" :key="s" :value="s">{{ s }}</v-btn>
+          </v-btn-toggle>
 
-    <div class="catalog">
-      <button v-for="(cells, i) in shapes" :key="i" class="item" @click="add(i)">
-        <ShapePreview :cells="cells" :color="color" />
-        <span v-if="countOf(i)" class="badge">{{ countOf(i) }}</span>
-      </button>
-    </div>
+          <div class="text-caption mb-1">Цвет</div>
+          <v-btn-toggle v-model="color" mandatory divided color="primary" class="mb-4">
+            <v-btn v-for="c in COLORS" :key="c" :value="c">
+              <img :src="ICONS[c]" alt="" width="28" height="28" />
+            </v-btn>
+          </v-btn-toggle>
 
-    <h4>В наличии</h4>
-    <div v-for="k in inventory" :key="k.id" class="inv">
-      <ShapePreview :cells="k.cells" :color="k.color" :cell="10" />
-      <button @click="change(k, -1)">−</button>
-      <b>{{ k.count }}</b>
-      <button @click="change(k, 1)">+</button>
-    </div>
+          <div class="text-caption mb-1">Форма (клик — добавить)</div>
+          <div class="catalog">
+            <v-badge
+              v-for="(cells, i) in shapes"
+              :key="i"
+              :content="countOf(i)"
+              :model-value="countOf(i) > 0"
+              color="primary"
+            >
+              <v-btn class="item" variant="tonal" @click="add(i)">
+                <ShapePreview :cells="cells" :color="color" :cell="20" />
+              </v-btn>
+            </v-badge>
+          </div>
+        </v-card-text>
+
+        <v-card-actions>
+          <v-spacer />
+          <v-btn color="primary" variant="flat" @click="dialog = false">Готово</v-btn>
+        </v-card-actions>
+      </v-card>
+    </v-dialog>
   </section>
 </template>
 
 <style scoped>
-.row { display: flex; gap: 8px; margin: 8px 0; }
-.on { outline: 2px solid #0f3a5f; }
-.dot { width: 28px; height: 28px; border-radius: 50%; border: 0; }
-.dot.red { background: #dc2626; }
-.dot.blue { background: #2563eb; }
-.dot.green { background: #059669; }
-.catalog { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
-.item { position: relative; padding: 12px; display: flex; justify-content: center; }
-.badge { position: absolute; top: 2px; right: 4px; font-size: 12px; }
-.inv { display: flex; align-items: center; gap: 10px; margin: 6px 0; }
+.catalog { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
+.item { width: 100%; height: 88px; min-width: 0; }
+.inventory { display: flex; flex-wrap: wrap; gap: 8px; }
+.piece { height: auto !important; padding: 6px !important; }
+.piece.unused { opacity: 0.35; }
+.piece:hover { opacity: 1; }
+.piece.used { outline: 2px solid #d9a35f; background: #fdf3e3; }
 </style>
