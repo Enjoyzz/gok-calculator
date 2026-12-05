@@ -2,19 +2,26 @@ import type { Cell } from './solver';
 
 // 'X' = кубик. Одна любая ориентация, остальные генерируются
 const BASE: Record<number, string[][]> = {
-  1: [['X']],
-  2: [['XX']],
-  3: [['XXX'], ['X.', 'XX']],
+  1: [
+    ['X'], // .
+  ],
+  2: [
+    ['XX'], // -
+  ],
+  3: [
+    ['XXX'], //  -
+    ['X.', 'XX'], // ^
+  ],
   4: [
-    ['XXXX'],
-    ['XX', 'XX'],
-    ['XXX', '.X.'],
-    ['.XX', 'XX.'],
-    ['X.', 'X.', 'XX'],
+    ['XXXX'], // I
+    ['XX', 'XX'], // квадрат
+    ['XXX', '.X.'], // T
+    ['.XX', 'XX.'], // Z
+    ['X.', 'X.', 'XX'], // L
   ],
   5: [
-    ['..X', '..X', 'XXX'],
-    ['.X.', 'XXX', '.X.'],
+    ['..X', '..X', 'XXX'], // L
+    ['.X.', 'XXX', '.X.'], // +
   ],
 };
 
@@ -23,7 +30,7 @@ const parse = (rows: string[]): Cell[] =>
     [...row].flatMap((ch, c) => (ch === 'X' ? [[r, c] as Cell] : [])),
   );
 
-const normalize = (cells: Cell[]): Cell[] => {
+export const normalize = (cells: Cell[]): Cell[] => {
   const r0 = Math.min(...cells.map(c => c[0]));
   const c0 = Math.min(...cells.map(c => c[1]));
   return cells

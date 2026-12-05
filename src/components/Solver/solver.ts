@@ -1,4 +1,6 @@
 // solver.ts
+import {normalize} from "@/components/Solver/shapes";
+
 export type Cell = [number, number];
 
 export interface Kind {
@@ -19,13 +21,6 @@ const SIZE_K: Record<number, number> = { 1: 10, 2: 6, 3: 4, 4: 3, 5: 1 };
 export const value = (color: string, size: number) =>
   (COLOR_K[color] ?? 1) * SIZE_K[size];
 
-const normalize = (cells: Cell[]): Cell[] => {
-  const r0 = Math.min(...cells.map(c => c[0]));
-  const c0 = Math.min(...cells.map(c => c[1]));
-  return cells
-    .map(([r, c]) => [r - r0, c - c0] as Cell)
-    .sort((a, b) => a[0] - b[0] || a[1] - b[1]);
-};
 
 const popcount = (x: number) => {
   let n = 0;
