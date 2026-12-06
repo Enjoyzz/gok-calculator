@@ -13,7 +13,7 @@ const input = ref(null)
 const loading = ref(false)
 const snackbar = ref(false)
 const message = ref('')
-const resetMissing = ref(false) // true — предметы, которых нет на скриншоте, обнуляются
+const resetMissing = ref(true) // true — предметы, которых нет на скриншоте, обнуляются
 
 function buildMessage({ found, weakNames, unreadNames }) {
   if (found) {
