@@ -3,6 +3,7 @@ import { computed, ref } from 'vue';
 import ShapePreview from './ShapePreview.vue';
 import { SHAPES } from './shapes';
 import { ICONS, COLORS } from './icons';
+import { recognizeInventory, fileToImageData } from './recognize';
 
 const inventory = defineModel({ type: Array, required: true });
 
@@ -45,18 +46,56 @@ const pieces = computed(() =>
     })),
   ),
 );
+
+const fileInput = ref(null);
+const recognizing = ref(false);
+const snackbar = ref({ show: false, text: '' });
+
+async function onFile(e) {
+  const file = e.target.files?.[0];
+  e.target.value = ''; // чтобы можно было выбрать тот же файл снова
+  if (!file) return;
+
+  recognizing.value = true;
+  try {
+    const { inventory: found, failed } = recognizeInventory(await fileToImageData(file));
+
+    for (const item of found) {
+      const exist = inventory.value.find((k) => k.id === item.id);
+      if (exist) exist.count += item.count;
+      else inventory.value.push(item);
+    }
+
+    const total = found.reduce((s, k) => s + k.count, 0);
+    let text = `Распознано фигур: ${total}`;
+    if (failed.length) {
+      text += `. Не распознаны: ${failed.map((f) => `ряд ${f.row}, №${f.col}`).join('; ')}`;
+    }
+    snackbar.value = { show: true, text };
+  } catch {
+    snackbar.value = { show: true, text: 'Не удалось прочитать изображение' };
+  } finally {
+    recognizing.value = false;
+  }
+}
 </script>
 
 <template>
   <section>
-    <v-btn color="primary" @click="dialog = true">Добавить фигуры</v-btn>
+    <div class="d-flex flex-wrap ga-2">
+      <v-btn color="primary" @click="dialog = true">Добавить фигуры</v-btn>
+      <v-btn variant="tonal" :loading="recognizing" @click="fileInput.click()">Из скриншота</v-btn>
+      <v-btn v-if="inventory.length" variant="text" @click="inventory = []">Очистить все фигуры</v-btn>
+    </div>
+    <input ref="fileInput" type="file" accept="image/*" hidden @change="onFile" />
+    <v-snackbar v-model="snackbar.show" timeout="6000">{{ snackbar.text }}</v-snackbar>
 
     <h4 class="mt-4" v-if="pieces.length">
       В наличии
       <small>(клик по фигуре — удалить)</small>
       <small v-if="hasResult"> · использовано {{ usedTotal }} из {{ pieces.length }}</small>
     </h4>
-    <v-btn v-if="pieces.length" class="mb-3" variant="tonal" @click="inventory = []">Очистить все фигуры</v-btn>
+
     <p v-if="!pieces.length" class="text-medium-emphasis">Пока пусто</p>
     <div class="inventory">
       <v-btn
