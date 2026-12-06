@@ -1,27 +1,23 @@
 // src/composable/useScreenshotImport.js
-// Разбор скриншота склада: сетка 4 колонки → матчинг иконок → OCR количества.
+// Разбор скриншота склада: сетка 4 колонки → сравнение ячейки с эталонными ячейками → OCR количества.
+//
+// Эталоны (src/config/cell-library.json) — это настоящие ячейки из игры, подписанные через страницу /cells.
+// Ячейка сравнивается с ячейкой, поэтому масштаб, сжатие и тонкие линии (сетки, верёвка) не мешают.
 
-const SIZE = 48          // размер миниатюры для сравнения (мелкие эмблемы на свитках теряются при 32)
-const WEAK_DIFF = 24     // совпадения хуже этого score помечаются как сомнительные
-const DISC = 60          // пиксель «различающий», если кандидаты в нём расходятся по цвету сильнее этого (сумма RGB)
-const MIN_PIXELS = 20    // минимум различающих пикселей для уверенного решения
-const MAX_DIFF = 36      // порог схожести (0 — идентично, 255 — противоположно); подберите по логам
-const MAX_COMBINED = 100  // itemScore + 2 * score: верные ≤ 99, ложные ≥ 100 по логам (десктоп и телефон)
-const PAD = 0.1          // срез рамки ячейки (и у эталона, и у скриншота)
-const MIN_RATIO = 0.85   // лучший кандидат должен быть заметно лучше второго, иначе считаем неоднозначным
+import cellLibrary from '@/config/cell-library.json'
+
+const FEAT = 32           // сторона признака: ячейка уменьшается до FEAT×FEAT, RGB
+const PAD = 0.1           // срез рамки ячейки
+const CENTER_SIGMA = 0.12 // «центральный» вес: эмблема отличает похожие предметы (свитки на одном фоне)
+const MAX_GLOBAL = 9      // среднее расхождение по всей ячейке (верные ≤ 6.6, чужие ≥ 12.5)
+const MAX_CENTER = 16     // расхождение с упором на центр (верные ≤ 13.3, похожие свитки ≥ 18.8)
+const WEAK_CENTER = 12    // выше — совпадение помечается как сомнительное
+const AMBIGUOUS_GAP = 3   // второй кандидат другого предмета ближе этого — не угадываем
+const FOREIGN = '_'       // id «чужого» предмета в библиотеке (нужен, чтобы отличать похожие)
 const COLS = 4
 const GRID = { x0: 0.0222, cell: 0.2111, step: 0.2463 } // доли от ширины скриншота
 
 let ocrWorker = null
-
-function loadImage(src) {
-  return new Promise((resolve, reject) => {
-    const img = new Image()
-    img.onload = () => resolve(img)
-    img.onerror = reject
-    img.src = src
-  })
-}
 
 function makeCanvas(w, h) {
   const c = document.createElement('canvas')
@@ -30,8 +26,9 @@ function makeCanvas(w, h) {
   return c
 }
 
-function pixels(source, sx, sy, sw, sh, w = SIZE, h = SIZE) {
+function pixels(source, sx, sy, sw, sh, w, h) {
   const ctx = makeCanvas(w, h).getContext('2d', { willReadFrequently: true })
+  ctx.imageSmoothingQuality = 'high'
   ctx.drawImage(source, sx, sy, sw, sh, 0, 0, w, h)
   return ctx.getImageData(0, 0, w, h).data
 }
@@ -81,118 +78,168 @@ function findRows(img, cols) {
   return rows
 }
 
-// --- матчинг иконок ---
 
-function diff(cell, ref) {
-  let sum = 0
-  let n = 0
-  for (let i = 0; i < SIZE * SIZE; i++) {
-    if (ref[i * 4 + 3] < 200) continue // только непрозрачные пиксели эталона (фон ячейки игнорируем)
-    const px = i % SIZE
-    const py = (i / SIZE) | 0
-    if (px > SIZE * 0.4 && py > SIZE * 0.62) continue // зона с числом
-    sum += Math.abs(cell[i * 4] - ref[i * 4]) +
-      Math.abs(cell[i * 4 + 1] - ref[i * 4 + 1]) +
-      Math.abs(cell[i * 4 + 2] - ref[i * 4 + 2])
-    n++
+// --- признаки ячейки и сравнение с библиотекой ---
+
+// Веса пикселей: общий (вся ячейка без зоны числа) и центральный (гауссиан к центру)
+const wGlobal = new Float32Array(FEAT * FEAT)
+const wCenter = new Float32Array(FEAT * FEAT)
+for (let y = 0; y < FEAT; y++) {
+  for (let x = 0; x < FEAT; x++) {
+    const i = y * FEAT + x
+    const inCountZone = x >= FEAT * 0.4 && y >= FEAT * 0.62
+    const dx = (x + 0.5) / FEAT - 0.5
+    const dy = (y + 0.5) / FEAT - 0.5
+    wGlobal[i] = inCountZone ? 0 : 1
+    wCenter[i] = inCountZone ? 0 : Math.exp(-(dx * dx + dy * dy) / (2 * CENTER_SIGMA ** 2))
   }
-  return n ? sum / n / 3 : Infinity
 }
+const sumGlobal = wGlobal.reduce((a, b) => a + b, 0)
+const sumCenter = wCenter.reduce((a, b) => a + b, 0)
 
-// Эталон = фон (bg) + иконка (src), как их собирает GokIcon, с тем же срезом рамки, что и у ячейки
-// Повторяет вёрстку GokIcon: квадрат, фон background-size: cover, img растянут на весь квадрат
-async function renderRef({ src, bg }) {
-  const FULL = 96
-  const full = makeCanvas(FULL, FULL).getContext('2d')
-
-  if (bg) {
-    const img = await loadImage(bg)
-    const s = Math.max(FULL / img.naturalWidth, FULL / img.naturalHeight) // cover
-    const dw = img.naturalWidth * s
-    const dh = img.naturalHeight * s
-    full.drawImage(img, (FULL - dw) / 2, (FULL - dh) / 2, dw, dh)
-  }
-  const srcImg = await loadImage(src)
-  full.drawImage(srcImg, 0, 0, FULL, FULL)
-
-  const ctx = makeCanvas(SIZE, SIZE).getContext('2d', { willReadFrequently: true })
-  const crop = [FULL * PAD, FULL * PAD, FULL * (1 - PAD * 2), FULL * (1 - PAD * 2), 0, 0, SIZE, SIZE]
-  ctx.drawImage(full.canvas, ...crop)
-
-  // маска: где у эталона сама иконка (непрозрачные пиксели src), а не фон
-  const only = makeCanvas(FULL, FULL).getContext('2d')
-  only.drawImage(srcImg, 0, 0, FULL, FULL)
-  const mctx = makeCanvas(SIZE, SIZE).getContext('2d', { willReadFrequently: true })
-  mctx.drawImage(only.canvas, ...crop)
-  const alpha = mctx.getImageData(0, 0, SIZE, SIZE).data
-  const mask = new Uint8Array(SIZE * SIZE)
-  for (let i = 0; i < mask.length; i++) mask[i] = alpha[i * 4 + 3] > 200 ? 1 : 0
-
-  return { data: ctx.getImageData(0, 0, SIZE, SIZE).data, mask }
-}
-
-// Расхождение только по пикселям самого предмета. Общий score разбавлен фоном (он у многих предметов одинаковый),
-// из-за чего незнакомый предмет на таком же фоне выглядит «почти своим».
-function itemDiff(cell, ref) {
-  let sum = 0
-  let n = 0
-  for (let i = 0; i < SIZE * SIZE; i++) {
-    if (!ref.mask[i]) continue
-    if (i % SIZE > SIZE * 0.4 && ((i / SIZE) | 0) > SIZE * 0.62) continue // зона числа
-    sum += Math.abs(cell[i * 4] - ref.data[i * 4]) +
-      Math.abs(cell[i * 4 + 1] - ref.data[i * 4 + 1]) +
-      Math.abs(cell[i * 4 + 2] - ref.data[i * 4 + 2])
-    n++
-  }
-  return n ? sum / n / 3 : 0
-}
-
-// Похожие предметы (свитки на одинаковом фоне) почти целиком совпадают, различается только эмблема.
-// Поэтому среди близких кандидатов сравниваем ячейку лишь в тех пикселях, где кандидаты расходятся.
-function tieBreak(cell, cands) {
-  const totals = cands.map(() => 0)
-  let used = 0
-
-  for (let i = 0; i < SIZE * SIZE; i++) {
-    if (i % SIZE > SIZE * 0.4 && ((i / SIZE) | 0) > SIZE * 0.62) continue // зона числа
-    const o = i * 4
-    const mean = [0, 1, 2].map(ch => cands.reduce((s, c) => s + c.data[o + ch], 0) / cands.length)
-    const spread = Math.max(...cands.map(c =>
-      Math.abs(c.data[o] - mean[0]) + Math.abs(c.data[o + 1] - mean[1]) + Math.abs(c.data[o + 2] - mean[2])))
-    if (spread < DISC) continue
-
-    used++
-    cands.forEach((c, k) => {
-      totals[k] += Math.abs(cell[o] - c.data[o]) + Math.abs(cell[o + 1] - c.data[o + 1]) + Math.abs(cell[o + 2] - c.data[o + 2])
-    })
-  }
-
-  const order = totals.map((t, k) => ({ k, t })).sort((a, b) => a.t - b.t)
-  const [a, b] = order
-  const winner = cands[a.k]
-  if (used < MIN_PIXELS || a.t > b.t * MIN_RATIO) return { id: null, score: winner.score, ambiguous: cands.map(c => c.id) }
-  return { id: winner.id, own: winner.own, score: winner.score }
-}
-
-function matchItem(img, x, y, cell, refs) {
+/**
+ * Признак ячейки: FEAT×FEAT×3 байт (без alpha).
+ * Уменьшение делаем сами (усреднение по областям): встроенное масштабирование canvas различается между браузерами
+ * и при сильном уменьшении «пропускает» пиксели, из-за чего одна и та же ячейка на разных скриншотах расходится.
+ */
+export function cellFeature(img, x, y, cell, dx = 0, dy = 0) {
   const pad = cell * PAD
-  const data = pixels(img, x + pad, y + pad, cell - pad * 2, cell - pad * 2)
-  const ranked = refs
-    .map(r => ({ id: r.id, own: r.own, data: r.data, mask: r.mask, score: diff(data, r.data) }))
-    .sort((a, b) => a.score - b.score)
+  const S = Math.max(FEAT, Math.round(cell - pad * 2))
+  const rgba = pixels(img, Math.round(x + pad + dx), Math.round(y + pad + dy), S, S, S, S) // 1:1, без масштабирования
 
-  const best = ranked[0]
-  if (!best || best.score > MAX_DIFF) return { id: null, score: best?.score } // чужой предмет
+  const out = new Uint8Array(FEAT * FEAT * 3)
+  for (let fy = 0; fy < FEAT; fy++) {
+    const y0 = Math.floor(fy * S / FEAT)
+    const y1 = Math.max(y0 + 1, Math.floor((fy + 1) * S / FEAT))
+    for (let fx = 0; fx < FEAT; fx++) {
+      const x0 = Math.floor(fx * S / FEAT)
+      const x1 = Math.max(x0 + 1, Math.floor((fx + 1) * S / FEAT))
+      let r = 0, g = 0, b = 0, n = 0
+      for (let yy = y0; yy < y1; yy++) {
+        for (let xx = x0; xx < x1; xx++) {
+          const o = (yy * S + xx) * 4
+          r += rgba[o]; g += rgba[o + 1]; b += rgba[o + 2]; n++
+        }
+      }
+      const i = (fy * FEAT + fx) * 3
+      out[i] = r / n
+      out[i + 1] = g / n
+      out[i + 2] = b / n
+    }
+  }
+  return out
+}
 
-  const close = ranked.filter(c => c.score <= best.score * 1.5 + 5).slice(0, 4)
-  const res = close.length === 1 ? { id: best.id, own: best.own, score: best.score } : tieBreak(data, close)
-  if (!res.id) return res
+export function featureToBase64(f) {
+  let s = ''
+  for (let i = 0; i < f.length; i += 0x8000) s += String.fromCharCode(...f.subarray(i, i + 0x8000))
+  return btoa(s)
+}
 
-  // Тонкие предметы (сетки, верёвка) дают высокий itemScore из-за сдвига на 1–2 px, но у них хороший общий score;
-  // ложные совпадения (предмета нет в конфигах) плохи по обоим. Поэтому смотрим на сумму.
-  const itemScore = itemDiff(data, ranked.find(c => c.id === res.id))
-  const combined = itemScore + 2 * res.score
-  return combined > MAX_COMBINED ? { id: null, score: res.score, itemScore, combined } : { ...res, itemScore, combined }
+function featureFromBase64(b64) {
+  const s = atob(b64)
+  const f = new Uint8Array(s.length)
+  for (let i = 0; i < s.length; i++) f[i] = s.charCodeAt(i)
+  return f
+}
+
+export function featureDistance(a, b) {
+  let g = 0
+  let c = 0
+  for (let i = 0; i < FEAT * FEAT; i++) {
+    const o = i * 3
+    const d = (Math.abs(a[o] - b[o]) + Math.abs(a[o + 1] - b[o + 1]) + Math.abs(a[o + 2] - b[o + 2])) / 3
+    g += d * wGlobal[i]
+    c += d * wCenter[i]
+  }
+  const global = g / sumGlobal
+  const center = c / sumCenter
+  return { global, center, rank: center + 1.5 * global }
+}
+
+// Библиотека может быть расширена на лету (страница /cells): setLibrary(entries)
+let library = []
+function setLibrary(entries) {
+  library = entries.map(e => ({ id: e.id, f: e.f ? featureFromBase64(e.f) : e.feature }))
+}
+setLibrary(cellLibrary)
+
+export const libraryIsEmpty = () => library.length === 0
+export const librarySize = () => library.length
+export const getLibrary = () => library
+
+const COARSE = [-0.06, -0.03, 0, 0.03, 0.06] // грубый поиск сдвига сетки (доли стороны ячейки)
+const REFINE = [0.015, 0.0075]                  // уточнение вокруг лучшего сдвига
+
+/**
+ * Автоопределение сетки на сжатом и оригинальном скриншоте попадает в разные места на 1–4 px (3% ячейки),
+ * а ячейка «не в своих границах» заметно расходится с эталоном (3 → 9 по расстоянию). Поэтому для каждой ячейки
+ * ищем лучший сдвиг: сначала сетка 5×5 по всей библиотеке, потом уточнение только для двух лучших кандидатов.
+ */
+function applyThresholds(best, second) {
+  // Ячейку могли сначала отметить «чужой», а потом подписать как предмет: обе записи почти совпадают.
+  // «Чужое» не должно перебивать реальный предмет, который почти так же близок.
+  if (best.id === FOREIGN && second && second.id !== FOREIGN && second.d.rank - best.d.rank < AMBIGUOUS_GAP) {
+    [best, second] = [second, best]
+  }
+  const res = { id: best.id, global: best.d.global, center: best.d.center }
+  if (best.id === FOREIGN || best.d.global > MAX_GLOBAL || best.d.center > MAX_CENTER) return { ...res, id: null }
+  // неоднозначность — только между двумя реальными предметами; «чужое» рядом не мешает
+  if (second && second.id !== FOREIGN && second.d.rank - best.d.rank < AMBIGUOUS_GAP) {
+    return { ...res, id: null, ambiguous: second.id }
+  }
+  return res
+}
+
+/**
+ * Ближайший эталон для ячейки (x, y, cell) на изображении.
+ * Возвращает { id, global, center, ambiguous? }; id === null, если не прошёл порог, предмет «чужой»
+ * либо неоднозначен (два разных предмета почти одинаково близки).
+ */
+export function matchCell(img, x, y, cell, lib = library) {
+  const cache = new Map()
+  const feat = (sx, sy) => {
+    const key = `${sx.toFixed(4)},${sy.toFixed(4)}`
+    if (!cache.has(key)) cache.set(key, cellFeature(img, x, y, cell, sx * cell, sy * cell))
+    return cache.get(key)
+  }
+
+  // 1. грубый поиск: лучший сдвиг для каждого эталона
+  const per = lib.map(e => ({ id: e.id, f: e.f, d: null, sx: 0, sy: 0 }))
+  for (const sy of COARSE) {
+    for (const sx of COARSE) {
+      const f = feat(sx, sy)
+      for (const r of per) {
+        const d = featureDistance(f, r.f)
+        if (!r.d || d.rank < r.d.rank) { r.d = d; r.sx = sx; r.sy = sy }
+      }
+    }
+  }
+  if (!per.length) return { id: null, global: Infinity, center: Infinity }
+
+  const top2 = () => {
+    const sorted = [...per].sort((a, b) => a.d.rank - b.d.rank)
+    const best = sorted[0]
+    return [best, sorted.find(r => r.id !== best.id)]
+  }
+
+  // 2. уточнение сдвига для двух лучших кандидатов (разных предметов)
+  for (const cand of top2()) {
+    if (!cand) continue
+    for (const step of REFINE) {
+      const { sx: cx, sy: cy } = cand
+      for (const dy of [-step, 0, step]) {
+        for (const dx of [-step, 0, step]) {
+          if (!dx && !dy) continue
+          const d = featureDistance(feat(cx + dx, cy + dy), cand.f)
+          if (d.rank < cand.d.rank) { cand.d = d; cand.sx = cx + dx; cand.sy = cy + dy }
+        }
+      }
+    }
+  }
+
+  const [best, second] = top2()
+  return applyThresholds(best, second)
 }
 
 // --- OCR ---
@@ -301,19 +348,31 @@ export async function terminateOcr() {
   ocrWorker = null
 }
 
+
+/**
+ * Нарезка скриншота на ячейки (для страницы разметки): [{ bitmap, x, y, cell }]
+ */
+export async function detectCells(file) {
+  const bitmap = await createImageBitmap(file)
+  const cols = columns(bitmap.width)
+  const rows = findRows(bitmap, cols)
+  return rows.flatMap(y => cols.map(({ x, cell }) => ({ bitmap, x, y, cell })))
+}
+
+/** Миниатюра ячейки для интерфейса */
+export function cellThumbnail(bitmap, x, y, cell, size = 96) {
+  const c = makeCanvas(size, size)
+  c.getContext('2d').drawImage(bitmap, x, y, cell, cell, 0, 0, size, size)
+  return c.toDataURL('image/jpeg', 0.85)
+}
+
 /**
  * @param {File[]} files
- * @param {{id: string, src: string}[]} items  эталоны (id предмета + путь к иконке)
- * @returns {{counts: Record<string, number>, unknown: number}}
+ * @param {Set<string>|string[]} ownIds  id предметов текущего калькулятора
+ * @returns {{counts: Record<string, number>, weak: string[], unread: string[], unknown: number}}
  */
-export async function parseWarehouse(files, items, onProgress = () => {}, decoys = []) {
-  // decoys — предметы других калькуляторов: участвуют в сравнении, но в результат не попадают.
-  // Так чужой свиток на том же фоне находит «свою» ближайшую иконку и отбрасывается.
-  const refs = await Promise.all([
-    ...items.map(async it => ({ id: it.id, own: true, ...(await renderRef(it)) })),
-    ...decoys.map(async it => ({ id: it.id, own: false, ...(await renderRef(it)) })),
-  ])
-
+export async function parseWarehouse(files, ownIds, onProgress = () => {}) {
+  const own = new Set(ownIds)
   const found = {}
   const unread = [] // предмет найден, но число не прочиталось
   let unknown = 0
@@ -325,13 +384,13 @@ export async function parseWarehouse(files, items, onProgress = () => {}, decoys
 
     for (const y of rows) {
       for (const { x, cell } of cols) {
-        const m = matchItem(bitmap, x, y, cell, refs)
+        const m = matchCell(bitmap, x, y, cell)
         console.debug('match', m)
-        if (!m.id || !m.own) { unknown++; continue } // чужой предмет — не считаем ошибкой
-        // один id может встретиться несколько раз (в т.ч. чужой предмет, похожий на свой) — берём совпадение с лучшим score
-        if (found[m.id] && found[m.id].score <= m.score) continue
+        if (!m.id || !own.has(m.id)) { unknown++; continue }
+        // один id может встретиться несколько раз — берём совпадение с лучшим расстоянием
+        if (found[m.id] && found[m.id].center <= m.center) continue
         const n = await readCount(bitmap, x, y, cell)
-        if (n != null) found[m.id] = { n, score: m.score }
+        if (n != null) found[m.id] = { n, center: m.center }
         else unread.push(m.id)
       }
     }
@@ -339,6 +398,6 @@ export async function parseWarehouse(files, items, onProgress = () => {}, decoys
   }
 
   const counts = Object.fromEntries(Object.entries(found).map(([id, f]) => [id, f.n]))
-  const weak = Object.keys(found).filter(id => found[id].score > WEAK_DIFF) // стоит перепроверить глазами
+  const weak = Object.keys(found).filter(id => found[id].center > WEAK_CENTER) // стоит перепроверить глазами
   return { counts, weak, unread, unknown }
 }

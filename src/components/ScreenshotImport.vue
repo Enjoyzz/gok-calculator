@@ -1,17 +1,10 @@
 <script setup>
 import { ref } from 'vue'
 import iMdiCamera from '~icons/mdi/camera-plus-outline'
-import { parseWarehouse } from '@/composable/useScreenshotImport.js'
-import { charmItems } from '@/config/charm.js'
-import { intimacyItems } from '@/config/intimacy.js'
-import { meatItems } from '@/config/meat.js'
-import { silverItems } from '@/config/silver.js'
-import { soldiersItems } from '@/config/soldiers.js'
-
-const allItems = [...charmItems, ...intimacyItems, ...meatItems, ...silverItems, ...soldiersItems]
+import { parseWarehouse, libraryIsEmpty } from '@/composable/useScreenshotImport.js'
 
 const props = defineProps({
-  // [{ id, icon: { src } }] — например charmItems / intimacyItems
+  // [{ id, name }] — например charmItems / intimacyItems; распознаются только эти предметы
   items: { type: Array, required: true },
 })
 const emit = defineEmits(['import'])
@@ -21,8 +14,6 @@ const loading = ref(false)
 const snackbar = ref(false)
 const message = ref('')
 const resetMissing = ref(true) // true — предметы, которых нет на скриншоте, обнуляются
-
-const toRef = i => ({ id: i.id, src: i.icon.src, bg: i.icon.bg })
 
 function buildMessage({ found, weakNames, unreadNames }) {
   if (found) {
@@ -39,21 +30,24 @@ async function onFiles(e) {
   e.target.value = '' // чтобы можно было выбрать тот же файл повторно
   if (!files.length) return
 
+  if (libraryIsEmpty()) {
+    message.value = 'Библиотека эталонов пуста: разметьте ячейки на странице /cells'
+    snackbar.value = true
+    return
+  }
+
   loading.value = true
   try {
-    const own = props.items.filter(i => i.icon?.src)
-    const ownIds = new Set(own.map(i => i.id))
-    // предметы других калькуляторов; одинаковые id (medal, chest, forage) — те же иконки, их пропускаем
-    const decoys = allItems.filter(i => i.icon?.src && !ownIds.has(i.id))
-    const { counts, weak = [], unread = [] } = await parseWarehouse(files, own.map(toRef), undefined, decoys.map(toRef))
+    const ids = props.items.map(i => i.id)
+    const { counts, weak = [], unread = [] } = await parseWarehouse(files, ids)
 
     const found = Object.keys(counts).length
     // сначала обнуляем (если включено), потом поверх записываем найденное
-    const zeros = resetMissing.value ? Object.fromEntries(own.map(i => [i.id, 0])) : {}
+    const zeros = resetMissing.value ? Object.fromEntries(ids.map(id => [id, 0])) : {}
     const payload = { ...zeros, ...counts }
     if (Object.keys(payload).length) emit('import', payload)
 
-    const names = ids => ids.map(id => own.find(i => i.id === id)?.name ?? id).join(', ')
+    const names = list => list.map(id => props.items.find(i => i.id === id)?.name ?? id).join(', ')
     message.value = buildMessage({ found, weakNames: names(weak), unreadNames: names(unread) })
   } catch (err) {
     console.error(err)
@@ -66,7 +60,6 @@ async function onFiles(e) {
 </script>
 
 <template>
-<div>
   <div class="d-flex flex-wrap align-center ga-3">
     <v-btn
       variant="tonal"
@@ -78,7 +71,7 @@ async function onFiles(e) {
     </v-btn>
     <v-switch
       v-model="resetMissing"
-      label="Сбрасывать значения предметов, которых нет на скриншоте"
+      label="Сбросить остальные предметы"
       color="primary"
       density="compact"
       hide-details
@@ -86,5 +79,4 @@ async function onFiles(e) {
   </div>
   <input ref="input" type="file" accept="image/*" multiple hidden @change="onFiles">
   <v-snackbar v-model="snackbar" timeout="4000">{{ message }}</v-snackbar>
-</div>
 </template>
