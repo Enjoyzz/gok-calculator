@@ -177,9 +177,17 @@ const REFINE = [0.015, 0.0075]                  // уточнение вокру
  * ищем лучший сдвиг: сначала сетка 5×5 по всей библиотеке, потом уточнение только для двух лучших кандидатов.
  */
 function applyThresholds(best, second) {
+  // Ячейку могли сначала отметить «чужой», а потом подписать как предмет: обе записи почти совпадают.
+  // «Чужое» не должно перебивать реальный предмет, который почти так же близок.
+  if (best.id === FOREIGN && second && second.id !== FOREIGN && second.d.rank - best.d.rank < AMBIGUOUS_GAP) {
+    [best, second] = [second, best]
+  }
   const res = { id: best.id, global: best.d.global, center: best.d.center }
   if (best.id === FOREIGN || best.d.global > MAX_GLOBAL || best.d.center > MAX_CENTER) return { ...res, id: null }
-  if (second && second.d.rank - best.d.rank < AMBIGUOUS_GAP) return { ...res, id: null, ambiguous: second.id }
+  // неоднозначность — только между двумя реальными предметами; «чужое» рядом не мешает
+  if (second && second.id !== FOREIGN && second.d.rank - best.d.rank < AMBIGUOUS_GAP) {
+    return { ...res, id: null, ambiguous: second.id }
+  }
   return res
 }
 

@@ -24,7 +24,7 @@ const options = [
   { title: 'Чужое (не нужно)', value: FOREIGN },
   ...[...new Map(
     [...charmItems, ...intimacyItems, ...meatItems, ...silverItems, ...soldiersItems].map(i => [i.id, i]),
-  ).values()].map(i => ({ title: `${i.name} (${i.id})`, value: i.id, icon: i.icon })),
+  ).values()].map(i => ({ title: `${i.name} (${i.id})`, value: i.id })),
 ]
 
 const entries = ref(getLibrary().map(e => ({ id: e.id, f: e.f }))) // текущая библиотека (из cell-library.json)
@@ -75,17 +75,26 @@ function markRestForeign() {
   for (const c of cells.value) if (!c.label) c.label = FOREIGN
 }
 
+const SAME_CELL_RANK = 15 // эталоны ближе этого — одна и та же ячейка (похожие предметы дальше 25)
+
 function addLabeled() {
   let added = 0
+  let replaced = 0
   for (const c of cells.value) {
     if (!c.label || c.label === c.autoId) continue // пусто либо уже узнаётся
     const dup = entries.value.some(e => e.id === c.label && featureDistance(c.f, e.f).rank < 4)
     if (dup) continue
+
+    // новая подпись заменяет старую для той же ячейки (например, раньше отмечена «чужой», теперь это предмет)
+    const before = entries.value.length
+    entries.value = entries.value.filter(e => e.id === c.label || featureDistance(c.f, e.f).rank >= SAME_CELL_RANK)
+    replaced += before - entries.value.length
+
     entries.value.push({ id: c.label, f: c.f })
     added++
   }
   for (const c of cells.value) { c.known = !!c.label; c.autoId = c.label }
-  toast(`Добавлено эталонов: ${added}. Теперь скачайте файл и положите в src/config/cell-library.json`)
+  toast(`Добавлено: ${added}, заменено старых подписей: ${replaced}. Скачайте файл и положите в src/config/cell-library.json`)
 }
 
 function download() {
@@ -139,16 +148,9 @@ const stats = computed(() => {
             variant="outlined"
             hide-details
             clearable
-            autocomplete="off"
             placeholder="предмет"
             :color="c.known ? 'success' : undefined"
-          >
-            <template v-slot:item="{ props: itemProps, item }">
-              <v-list-item v-bind="itemProps">
-                <GokIcon :icon="item.icon" :size="48" />
-              </v-list-item>
-            </template>
-          </v-select>
+          />
         </v-card>
       </v-col>
     </v-row>
