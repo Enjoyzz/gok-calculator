@@ -23,10 +23,27 @@ const usedCounts = computed(() => {
   return res;
 });
 
-function calc() {
-  variants.value = solve(inventory.value, 0, 6);
-  selected.value = 0;
-  calculated.value = true;
+const calculating = ref(false);
+
+function solveInWorker(kinds, blocked, topK) {
+  return new Promise((resolve, reject) => {
+    const worker = new Worker(new URL('./solver.worker.js', import.meta.url), { type: 'module' });
+    worker.onmessage = (e) => { resolve(e.data); worker.terminate(); };
+    worker.onerror = (e) => { reject(e); worker.terminate(); };
+    // inventory это реактивный прокси, его нельзя передать напрямую, нужна обычная копия
+    worker.postMessage({ kinds: JSON.parse(JSON.stringify(kinds)), blocked, topK });
+  });
+}
+
+async function calc() {
+  calculating.value = true;
+  try {
+    variants.value = await solveInWorker(inventory.value, 0, 6);
+    selected.value = 0;
+    calculated.value = true;
+  } finally {
+    calculating.value = false;
+  }
 }
 
 // результат устаревает при изменении наличия
@@ -48,11 +65,11 @@ const stats = (v) => {
     <InventoryPicker v-model="inventory" :used="usedCounts"/>
 
     <v-btn
+      v-if="inventory.length"
       class="my-4"
       color="primary"
       size="large"
-      block
-      :disabled="!inventory.length"
+      :loading="calculating"
       @click="calc"
     >
       Рассчитать
@@ -70,7 +87,7 @@ const stats = (v) => {
       />
 
       <v-item-group v-model="selected" mandatory class="mt-4">
-        <v-row dense>
+        <v-row density="compact">
           <v-col v-for="(v, i) in variants" :key="i" cols="6" sm="4">
             <v-item v-slot="{ isSelected, toggle }" :value="i">
               <v-card
@@ -78,7 +95,6 @@ const stats = (v) => {
                 :variant="isSelected ? 'tonal' : 'outlined'"
                 class="pa-2 text-center"
                 @click="toggle"
-                variant="flat"
               >
                 <div class="d-flex justify-center">
                   <PieceGrid :placements="v.placements" :colors="colors" :cell="14" :framed="false"/>

@@ -51,12 +51,12 @@ const pieces = computed(() =>
   <section>
     <v-btn color="primary" @click="dialog = true">Добавить фигуры</v-btn>
 
-    <h4 class="mt-4">
+    <h4 class="mt-4" v-if="pieces.length">
       В наличии
-      <small v-if="pieces.length">(клик по фигуре — удалить)</small>
+      <small>(клик по фигуре — удалить)</small>
       <small v-if="hasResult"> · использовано {{ usedTotal }} из {{ pieces.length }}</small>
     </h4>
-
+    <v-btn v-if="pieces.length" class="mb-3" variant="tonal" @click="inventory = []">Очистить все фигуры</v-btn>
     <p v-if="!pieces.length" class="text-medium-emphasis">Пока пусто</p>
     <div class="inventory">
       <v-btn
@@ -78,7 +78,7 @@ const pieces = computed(() =>
       <v-card title="Добавить фигуры">
         <v-card-text>
           <div class="text-caption mb-1">Размер</div>
-          <v-btn-toggle v-model="size" mandatory divided color="primary" class="mb-4">
+          <v-btn-toggle v-model="size" mandatory density="compact" divided color="primary" class="mb-4">
             <v-btn v-for="s in 5" :key="s" :value="s">{{ s }}</v-btn>
           </v-btn-toggle>
 
