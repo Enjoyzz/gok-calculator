@@ -71,10 +71,6 @@ async function onFiles(e) {
   }
 }
 
-function markRestForeign() {
-  for (const c of cells.value) if (!c.label) c.label = FOREIGN
-}
-
 const SAME_CELL_RANK = 15 // эталоны ближе этого — одна и та же ячейка (похожие предметы дальше 25)
 
 function addLabeled() {
@@ -117,13 +113,13 @@ const stats = computed(() => {
   <v-container>
     <div class="text-title-large mb-2">Эталоны ячеек</div>
     <div class="text-body-medium text-medium-emphasis mb-4">
-      Загрузите скриншот склада (лучше оригинал с телефона), подпишите нужные предметы, остальные отметьте «чужими»,
-      нажмите «Добавить в библиотеку» и скачайте файл.
+      Загрузите скриншот склада (лучше оригинал с телефона), подпишите только нужные предметы, остальные оставьте пустыми,
+      нажмите «Добавить в библиотеку» и скачайте файл. «Чужое» нужно лишь для редкого случая, когда незнакомый
+      предмет ошибочно принимается за свой.
     </div>
 
     <div class="d-flex flex-wrap ga-3 mb-4">
       <v-btn variant="tonal" :loading="loading" @click="input.click()">Загрузить скриншоты</v-btn>
-      <v-btn variant="text" :disabled="!cells.length" @click="markRestForeign">Остальные — чужие</v-btn>
       <v-btn color="primary" variant="tonal" :disabled="!cells.length" @click="addLabeled">
         Добавить в библиотеку
       </v-btn>
