@@ -2,10 +2,12 @@
 import {computed, ref, watch} from 'vue';
 import InventoryPicker from './InventoryPicker.vue';
 import PieceGrid from './PieceGrid.vue';
-import {solve} from './solver';
 import {ICONS} from './icons';
+import {useRunesStore} from "@/stores/runes-solver.js";
 
-const inventory = ref([]);
+const store = useRunesStore();
+const { inventory } = storeToRefs(store);
+
 const variants = ref([]);
 const selected = ref(0);
 const calculated = ref(false);
