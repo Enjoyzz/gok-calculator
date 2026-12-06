@@ -24,7 +24,7 @@ const options = [
   { title: 'Чужое (не нужно)', value: FOREIGN },
   ...[...new Map(
     [...charmItems, ...intimacyItems, ...meatItems, ...silverItems, ...soldiersItems].map(i => [i.id, i]),
-  ).values()].map(i => ({ title: `${i.name} (${i.id})`, value: i.id })),
+  ).values()].map(i => ({ title: `${i.name} (${i.id})`, value: i.id, icon: i.icon })),
 ]
 
 const entries = ref(getLibrary().map(e => ({ id: e.id, f: e.f }))) // текущая библиотека (из cell-library.json)
@@ -145,8 +145,15 @@ const stats = computed(() => {
             hide-details
             clearable
             placeholder="предмет"
+            autocomplete="off"
             :color="c.known ? 'success' : undefined"
-          />
+          >
+            <template v-slot:item="{ props: itemProps, item }">
+              <v-list-item v-bind="itemProps">
+                <GokIcon :icon="item.icon" :size="48" />
+              </v-list-item>
+            </template>
+          </v-select>
         </v-card>
       </v-col>
     </v-row>
