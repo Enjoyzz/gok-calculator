@@ -1,27 +1,45 @@
 <!-- src/components/LegionExport.vue -->
 <script setup>
-import { ref, computed } from 'vue'
-import { useClipboard } from '@vueuse/core'
-import { COLUMNS, parseLegionPage, mergePages, toCsv, toTsv, rememberName, nameMemory } from '@/composable/useLegionImport.js'
+import {computed, ref} from 'vue'
+import {useClipboard} from '@vueuse/core'
+import {
+  COLUMNS,
+  mergePages,
+  nameMemory,
+  parseLegionPage,
+  rememberName,
+  toCsv,
+  toTsv
+} from '@/composable/useLegionImport.js'
 import iMdiCheck from '~icons/mdi/check-circle-outline'
+import iMdiCheckboxBlank from '~icons/mdi/checkbox-blank-outline'
+import iMdiCheckboxMarked from '~icons/mdi/checkbox-marked'
 
 const plainCols = COLUMNS.filter((c) => c.key !== 'name')
-const { copy, copied } = useClipboard()
+const {copy, copied} = useClipboard()
 
 const input = ref(null)
 const loading = ref(false)
 const progress = ref(0)
 const rows = ref([])
 
-const headers = COLUMNS.map((c) => ({ title: c.title, key: c.key, sortable: false }))
-const widths = { name: 220, server: 110, contribution: 110 }
+const headers = COLUMNS.map((c) => ({title: c.title, key: c.key, sortable: false, export: c.export, readonly: c.readonly}))
 
+const selected = reactive(
+  Object.fromEntries(headers.map((c) => [c.key, !!c.export]))
+)
+
+const selectedColumns = computed(() =>
+  headers.filter((c) => selected[c.key]).map((c) => c.key)
+)
+
+const widths = {name: 220, server: 110, contribution: 110}
 
 const gaps = computed(() => {
   if (!rows.value.length) return []
   const have = new Set(rows.value.map((r) => r.rank))
   const max = rows.value.at(-1).rank
-  return Array.from({ length: max }, (_, i) => i + 1).filter((n) => !have.has(n))
+  return Array.from({length: max}, (_, i) => i + 1).filter((n) => !have.has(n))
 })
 
 async function onFiles(e) {
@@ -36,7 +54,7 @@ async function onFiles(e) {
     rows.value = []
     const pages = []
     for (const [i, f] of files.entries()) {
-      pages.push(await parseLegionPage(f, { firstPage: i === 0 }))
+      pages.push(await parseLegionPage(f, {firstPage: i === 0}))
       progress.value = ((i + 1) / files.length) * 100
     }
     rows.value = mergePages(pages)
@@ -46,17 +64,25 @@ async function onFiles(e) {
 }
 
 function download() {
-  const url = URL.createObjectURL(new Blob([toCsv(rows.value)], { type: 'text/csv;charset=utf-8' }))
-  const a = Object.assign(document.createElement('a'), { href: url, download: `legion.csv` })
+  console.log('selectedColumns', selectedColumns.value)
+  const url = URL.createObjectURL(new Blob([toCsv(rows.value, selectedColumns.value)], {type: 'text/csv;charset=utf-8'}))
+  const a = Object.assign(document.createElement('a'), {href: url, download: `legion.csv`})
   a.click()
   URL.revokeObjectURL(url)
 }
+
+
+onMounted(()=>{
+
+})
 </script>
 
 <template>
   <v-card variant="text">
     <v-alert v-if="gaps.length" type="warning" variant="tonal" density="compact" class="mb-3">
-      Нет мест: {{ gaps.slice(0, 15).join(', ') }}<template v-if="gaps.length > 15">… (всего {{ gaps.length }})</template>.
+      Нет мест: {{ gaps.slice(0, 15).join(', ') }}
+      <template v-if="gaps.length > 15">… (всего {{ gaps.length }})</template>
+      .
       Не хватает скриншотов или не прочиталось место.
     </v-alert>
 
@@ -73,19 +99,42 @@ function download() {
           Запомнить все ники
         </v-btn>
         <v-btn :disabled="!rows.length" variant="tonal" @click="download">CSV</v-btn>
-        <v-btn :disabled="!rows.length" variant="text" @click="copy(toTsv(rows))">
+        <v-btn :disabled="!rows.length" variant="text" @click="copy(toTsv(rows, selectedColumns))">
           {{ copied ? 'Скопировано' : 'Копировать для Sheets' }}
         </v-btn>
       </div>
       <input ref="input" type="file" accept="image/*" multiple hidden @change="onFiles">
-      <v-progress-linear v-if="loading" :model-value="progress" class="mb-3" />
+      <v-progress-linear v-if="loading" :model-value="progress" class="mb-3"/>
 
       <v-data-table v-if="rows.length" :headers="headers" :items="rows" items-per-page="-1"
                     density="compact" hide-default-footer>
         <template v-for="c in plainCols" :key="c.key" #[`item.${c.key}`]="{ item }">
           <v-text-field v-model="item[c.key]" variant="plain" density="compact" hide-details
-                        :style="{ minWidth: (widths[c.key] ?? 60) + 'px' }" />
+                        :style="{ minWidth: (widths[c.key] ?? 60) + 'px' }"/>
         </template>
+
+        <template v-slot:headers="{ columns }">
+          <tr>
+            <template v-for="column in columns" :key="column.key">
+              <th>
+                <v-checkbox
+                  :model-value="selected[column.key] ?? false"
+                  :disabled="column.readonly"
+                  density="compact"
+                  hide-details
+                  :true-icon="iMdiCheckboxMarked"
+                  :false-icon="iMdiCheckboxBlank"
+                  @update:model-value="(v) => (selected[column.key] = v)"
+                >
+                  <template #label>
+                    <div class="ps-3 text-body-small">{{column.title}}</div>
+                  </template>
+                </v-checkbox>
+              </th>
+            </template>
+          </tr>
+        </template>
+
         <template #item.name="{ item }">
           <div style="min-width: 260px">
             <img v-if="item.nameImg" :src="item.nameImg" style="display: block; max-width: 100%" alt="">
@@ -98,7 +147,6 @@ function download() {
           </div>
         </template>
       </v-data-table>
-
       <div class="text-caption text-medium-emphasis mt-2">Запомнено ников: {{ nameMemory.length }}</div>
     </v-card-text>
   </v-card>

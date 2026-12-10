@@ -1,4 +1,4 @@
-import { useLocalStorage } from '@vueuse/core'
+import {useLocalStorage} from '@vueuse/core'
 
 const SIG_W = 64, SIG_H = 8
 const NAME_MAX = 0.5 // относительное расстояние: те же ≈0.1–0.3, разные ≳0.8
@@ -7,7 +7,7 @@ const NAME_MAX = 0.5 // относительное расстояние: те ж
 export const nameMemory = useLocalStorage('legion-names-v1', [])
 
 function signature(canvas) {
-  const { width: W, height: H } = canvas
+  const {width: W, height: H} = canvas
   const d = canvas.getContext('2d').getImageData(0, 0, W, H).data
   const out = new Uint8Array(SIG_W * SIG_H)
   for (let by = 0; by < SIG_H; by++) {
@@ -17,7 +17,10 @@ function signature(canvas) {
       const x0 = Math.floor((bx * W) / SIG_W)
       const x1 = Math.max(x0 + 1, Math.floor(((bx + 1) * W) / SIG_W))
       let sum = 0, n = 0
-      for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) { sum += d[(y * W + x) * 4]; n++ }
+      for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) {
+        sum += d[(y * W + x) * 4];
+        n++
+      }
       out[by * SIG_W + bx] = sum / n
     }
   }
@@ -42,7 +45,7 @@ function findName(server, sig) {
   for (const e of nameMemory.value) {
     if (e.server !== server) continue
     const d = sigDist(sig, fromB64(e.sig))
-    if (d < NAME_MAX && (!best || d < best.d)) best = { e, d }
+    if (d < NAME_MAX && (!best || d < best.d)) best = {e, d}
   }
   return best?.e ?? null
 }
@@ -51,7 +54,7 @@ export function rememberName(row, force = false) {
   const name = row.name?.trim()
   if (!row.sig || !name || (!force && name === row.nameInit)) return
   const sig = fromB64(row.sig)
-  const entry = { server: row.server, sig: row.sig, name }
+  const entry = {server: row.server, sig: row.sig, name}
   const i = nameMemory.value.findIndex((e) => e.server === row.server && sigDist(sig, fromB64(e.sig)) < NAME_MAX)
   if (i >= 0) nameMemory.value[i] = entry
   else nameMemory.value.push(entry)
@@ -62,7 +65,8 @@ export function rememberName(row, force = false) {
 // оригинальный (цветной) кроп для показа
 function thumb(bmp, s, [x, y, w, h]) {
   const c = document.createElement('canvas')
-  c.width = w; c.height = h
+  c.width = w;
+  c.height = h
   c.getContext('2d').drawImage(bmp, x * s, y * s, w * s, h * s, 0, 0, w, h)
   return c.toDataURL('image/jpeg', 0.8)
 }
@@ -72,32 +76,34 @@ const CARD_H = 262
 const HEADER_H = 62
 
 export const COLUMNS = [
-  { key: 'server', title: 'Сервер' },
-  { key: 'name', title: 'Игрок' },
-  { key: 'contribution', title: 'Взнос' },
+  {key: 'server', title: 'Сервер', export: false, readonly: false},
+  {key: 'name', title: 'Игрок', export: true, readonly: true},
+  {key: 'contribution', title: 'Взнос', export: true, readonly: true},
   // TODO: переименуйте по смыслу иконок
-  { key: 'helmet', title: 'Кол-во подборов' },
-  { key: 'hammer', title: 'Кол-во взносов' },
-  { key: 'spears', title: 'Атака питона' },
-  { key: 'quill', title: 'Сбор снарядов' },
-  { key: 'scroll', title: 'Задания в хребте' },
-  { key: 'handshake', title: 'Помощь легиону (Мораль)' },
+  {key: 'helmet', title: 'Кол-во подборов', export: false, readonly: false},
+  {key: 'hammer', title: 'Кол-во взносов', export: false, readonly: false},
+  {key: 'spears', title: 'Атака питона', export: true, readonly: true},
+  {key: 'quill', title: 'Сбор снарядов', export: false, readonly: false},
+  {key: 'scroll', title: 'Задания в хребте', export: false, readonly: false},
+  {key: 'handshake', title: 'Помощь легиону (Мораль)', export: true, readonly: false},
 ]
 
 // центр иконки в координатах скриншота шириной 1080, смещение от верха карточки
 const STATS = [
-  { key: 'helmet', x: 245, y: 130 }, { key: 'hammer', x: 510, y: 130 }, { key: 'spears', x: 773, y: 130 },
-  { key: 'quill', x: 245, y: 196 }, { key: 'scroll', x: 510, y: 196 }, { key: 'handshake', x: 773, y: 196 },
+  {key: 'helmet', x: 245, y: 130}, {key: 'hammer', x: 510, y: 130}, {key: 'spears', x: 773, y: 130},
+  {key: 'quill', x: 245, y: 196}, {key: 'scroll', x: 510, y: 196}, {key: 'handshake', x: 773, y: 196},
 ]
 
 const workers = {}
+
 async function getWorker(lang = 'rus+eng') {
   if (!workers[lang]) {
-    const { createWorker } = await import('tesseract.js')
+    const {createWorker} = await import('tesseract.js')
     workers[lang] = await createWorker(lang)
   }
   return workers[lang]
 }
+
 export const terminateLegionOcr = async () => {
   await Promise.all(Object.values(workers).map((w) => w.terminate()))
   for (const k in workers) delete workers[k]
@@ -105,7 +111,7 @@ export const terminateLegionOcr = async () => {
 
 // правая граница иконки взноса (координаты 1080); иконка цветная, цифры кремовые
 function iconEnd(img, s, top) {
-  const { data, width: W } = img
+  const {data, width: W} = img
   let end = null
   for (let x = 830; x < 1000; x++) {
     let hits = 0
@@ -127,14 +133,17 @@ function reconcileRanks(rows, firstPage) {
   })
   let base = [...votes].sort((a, b) => b[1] - a[1])[0]?.[0]
   if (base == null && firstPage) base = 1 // медали 1–3 не читаются, но 4+ обычно дают голоса
-  rows.forEach((r, i) => { r.rank = base != null ? base + i : null })
+  rows.forEach((r, i) => {
+    r.rank = base != null ? base + i : null
+  })
 }
 
-function crop(bmp, s, [x, y, w, h], { K = 3, bin = null, bright = false } = {}) {
+function crop(bmp, s, [x, y, w, h], {K = 3, bin = null, bright = false} = {}) {
   const M = 20
   const c = document.createElement('canvas')
-  c.width = w * K; c.height = h * K
-  const ctx = c.getContext('2d', { willReadFrequently: true })
+  c.width = w * K;
+  c.height = h * K
+  const ctx = c.getContext('2d', {willReadFrequently: true})
   ctx.drawImage(bmp, x * s, y * s, w * s, h * s, 0, 0, c.width, c.height)
   const im = ctx.getImageData(0, 0, c.width, c.height)
   const d = im.data
@@ -152,7 +161,8 @@ function crop(bmp, s, [x, y, w, h], { K = 3, bin = null, bright = false } = {}) 
   ctx.putImageData(im, 0, 0)
 
   const out = document.createElement('canvas')
-  out.width = c.width + M * 2; out.height = c.height + M * 2
+  out.width = c.width + M * 2;
+  out.height = c.height + M * 2
   const octx = out.getContext('2d')
   octx.fillStyle = '#fff'
   octx.fillRect(0, 0, out.width, out.height)
@@ -164,7 +174,7 @@ function crop(bmp, s, [x, y, w, h], { K = 3, bin = null, bright = false } = {}) 
 async function readVote(bmp, s, rect, whitelist) {
   const votes = new Map()
   for (const [bin, psm] of [[null, '7'], [140, '7'], [140, '8']]) {
-    const t = (await read(crop(bmp, s, rect, { bin }), whitelist, psm)).replace(/\s/g, '')
+    const t = (await read(crop(bmp, s, rect, {bin}), whitelist, psm)).replace(/\s/g, '')
     if (!t) continue
     const n = (votes.get(t) ?? 0) + 1
     votes.set(t, n)
@@ -175,14 +185,14 @@ async function readVote(bmp, s, rect, whitelist) {
 
 async function read(canvas, whitelist = '', psm = '7', lang = 'rus+eng') {
   const w = await getWorker(lang)
-  await w.setParameters({ tessedit_char_whitelist: whitelist, tessedit_pageseg_mode: psm })
-  const { data } = await w.recognize(canvas)
+  await w.setParameters({tessedit_char_whitelist: whitelist, tessedit_pageseg_mode: psm})
+  const {data} = await w.recognize(canvas)
   return data.text.trim()
 }
 
 // тёмные плашки заголовков карточек -> верхние y (в px исходника)
 function findCardTops(img, s) {
-  const { data, width: W, height: H } = img
+  const {data, width: W, height: H} = img
   const probes = [46, 1030].map((x) => Math.round(x * s))
   const dark = (y) => probes.some((x) => {
     const i = (y * W + x) * 4
@@ -192,7 +202,10 @@ function findCardTops(img, s) {
   const tops = []
   let start = null
   for (let y = Math.round(430 * s); y < H; y++) {
-    if (dark(y)) { if (start === null) start = y; continue }
+    if (dark(y)) {
+      if (start === null) start = y;
+      continue
+    }
     if (start !== null) {
       const len = y - start
       if (len >= (HEADER_H - 12) * s && len <= (HEADER_H + 18) * s) tops.push(start)
@@ -213,20 +226,22 @@ function cleanName(raw) {
 
 const mixedScript = (s) => s.split(/\s+/).some((w) => /\d/.test(w) && /[а-яё]/i.test(w))
 
-const MULT = { K: 1e3, К: 1e3, M: 1e6, М: 1e6, T: 1e12, Т: 1e12 }
+const MULT = {K: 1e3, К: 1e3, M: 1e6, М: 1e6, T: 1e12, Т: 1e12}
+
 export function parseAmount(text) {
   const m = /(\d+(?:[.,]\d+)?)\s*([KkMmTtКкМмТт])?/.exec(text || '')
   if (!m) return null
   return Math.round(parseFloat(m[1].replace(',', '.')) * (MULT[(m[2] || '').toUpperCase()] ?? 1))
 }
 
-export async function parseLegionPage(file, { firstPage = false } = {}) {
+export async function parseLegionPage(file, {firstPage = false} = {}) {
   const bmp = await createImageBitmap(file)
   const s = bmp.width / REF_W
 
   const full = document.createElement('canvas')
-  full.width = bmp.width; full.height = bmp.height
-  const fctx = full.getContext('2d', { willReadFrequently: true })
+  full.width = bmp.width;
+  full.height = bmp.height
+  const fctx = full.getContext('2d', {willReadFrequently: true})
   fctx.drawImage(bmp, 0, 0)
   const img = fctx.getImageData(0, 0, full.width, full.height)
 
@@ -241,7 +256,7 @@ export async function parseLegionPage(file, { firstPage = false } = {}) {
     const server = tm ? `${tm[1] ?? 'EUR'}-S${tm[2]}` : ''
 
     const nameCrop = r(340, 8, 495, 46)
-    const nameCanvas = crop(bmp, s, nameCrop, { K: 4, bin: 120 })
+    const nameCanvas = crop(bmp, s, nameCrop, {K: 4, bin: 120})
     const sig = signature(nameCanvas)
     const hit = findName(server, sig)
 
@@ -293,7 +308,18 @@ const cell = (v) => {
   const s = String(v ?? '')
   return /[;"\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s
 }
-const matrix = (rows) => [COLUMNS.map((c) => c.title), ...rows.map((r) => COLUMNS.map((c) => r[c.key]))]
+const matrix = function (rows, columns = []) {
+  const filteredColumns = COLUMNS.filter(c => {
+    if (columns.length > 0) {
+      return columns.includes(c.key)
+    }
+    return true
+  })
+  return [
+    filteredColumns.map((c) => c.title),
+    ...rows.map((r) => filteredColumns.map((c) => r[c.key]))
+  ];
+}
 
-export const toCsv = (rows) => '\ufeff' + matrix(rows).map((l) => l.map(cell).join(';')).join('\r\n')
-export const toTsv = (rows) => matrix(rows).map((l) => l.join('\t')).join('\n')
+export const toCsv = (rows, columns = []) => '\ufeff' + matrix(rows, columns).map((l) => l.map(cell).join(';')).join('\r\n')
+export const toTsv = (rows, columns = []) => matrix(rows, columns).map((l) => l.join('\t')).join('\n')
