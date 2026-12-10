@@ -47,9 +47,9 @@ function findName(server, sig) {
   return best?.e ?? null
 }
 
-export function rememberName(row) {
+export function rememberName(row, force = false) {
   const name = row.name?.trim()
-  if (!row.sig || !name || name === row.nameInit) return // запоминаем только реальные правки
+  if (!row.sig || !name || (!force && name === row.nameInit)) return
   const sig = fromB64(row.sig)
   const entry = { server: row.server, sig: row.sig, name }
   const i = nameMemory.value.findIndex((e) => e.server === row.server && sigDist(sig, fromB64(e.sig)) < NAME_MAX)

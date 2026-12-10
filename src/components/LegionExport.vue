@@ -11,7 +11,6 @@ const { copy, copied } = useClipboard()
 const input = ref(null)
 const loading = ref(false)
 const progress = ref(0)
-const period = ref('Неделя')
 const rows = ref([])
 
 const headers = COLUMNS.map((c) => ({ title: c.title, key: c.key, sortable: false }))
@@ -34,6 +33,7 @@ async function onFiles(e) {
   loading.value = true
   progress.value = 0
   try {
+    rows.value = []
     const pages = []
     for (const [i, f] of files.entries()) {
       pages.push(await parseLegionPage(f, { firstPage: i === 0 }))
@@ -47,7 +47,7 @@ async function onFiles(e) {
 
 function download() {
   const url = URL.createObjectURL(new Blob([toCsv(rows.value)], { type: 'text/csv;charset=utf-8' }))
-  const a = Object.assign(document.createElement('a'), { href: url, download: `legion-${period.value}.csv` })
+  const a = Object.assign(document.createElement('a'), { href: url, download: `legion.csv` })
   a.click()
   URL.revokeObjectURL(url)
 }
@@ -62,9 +62,16 @@ function download() {
 
     <v-card-text>
       <div class="d-flex flex-wrap align-center ga-3 mb-3">
-        <v-select v-model="period" :items="['Сегодня', 'Неделя', 'История']" label="Вкладка" density="compact"
-                  variant="outlined" hide-details style="max-width: 160px" />
-        <v-btn variant="tonal" :loading="loading" @click="input.click()">Загрузить скриншоты</v-btn>
+        <v-btn variant="tonal" :loading="loading" @click="input.click()">
+          Загрузить скриншоты
+          <template #loader>
+            <v-progress-circular indeterminate width="1"/>
+            {{ progress.toFixed() }}%
+          </template>
+        </v-btn>
+        <v-btn :disabled="!rows.length" variant="text" @click="rows.forEach((r) => rememberName(r, true))">
+          Запомнить все ники
+        </v-btn>
         <v-btn :disabled="!rows.length" variant="tonal" @click="download">CSV</v-btn>
         <v-btn :disabled="!rows.length" variant="text" @click="copy(toTsv(rows))">
           {{ copied ? 'Скопировано' : 'Копировать для Sheets' }}
