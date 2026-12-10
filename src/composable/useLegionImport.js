@@ -76,12 +76,12 @@ export const COLUMNS = [
   { key: 'name', title: 'Игрок' },
   { key: 'contribution', title: 'Взнос' },
   // TODO: переименуйте по смыслу иконок
-  { key: 'helmet', title: 'Шлем' },
-  { key: 'hammer', title: 'Молот' },
-  { key: 'spears', title: 'Копья' },
-  { key: 'quill', title: 'Перо' },
-  { key: 'scroll', title: 'Свиток' },
-  { key: 'handshake', title: 'Рукопожатие' },
+  { key: 'helmet', title: 'Кол-во подборов' },
+  { key: 'hammer', title: 'Кол-во взносов' },
+  { key: 'spears', title: 'Атака питона' },
+  { key: 'quill', title: 'Сбор снарядов' },
+  { key: 'scroll', title: 'Задания в хребте' },
+  { key: 'handshake', title: 'Помощь легиону (Мораль)' },
 ]
 
 // центр иконки в координатах скриншота шириной 1080, смещение от верха карточки
