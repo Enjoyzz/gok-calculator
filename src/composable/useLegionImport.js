@@ -1,4 +1,72 @@
-// src/composable/useLegionImport.js
+import { useLocalStorage } from '@vueuse/core'
+
+const SIG_W = 64, SIG_H = 8
+const NAME_MAX = 0.5 // относительное расстояние: те же ≈0.1–0.3, разные ≳0.8
+
+// [{ server, sig (base64), name }]
+export const nameMemory = useLocalStorage('legion-names-v1', [])
+
+function signature(canvas) {
+  const { width: W, height: H } = canvas
+  const d = canvas.getContext('2d').getImageData(0, 0, W, H).data
+  const out = new Uint8Array(SIG_W * SIG_H)
+  for (let by = 0; by < SIG_H; by++) {
+    const y0 = Math.floor((by * H) / SIG_H)
+    const y1 = Math.max(y0 + 1, Math.floor(((by + 1) * H) / SIG_H))
+    for (let bx = 0; bx < SIG_W; bx++) {
+      const x0 = Math.floor((bx * W) / SIG_W)
+      const x1 = Math.max(x0 + 1, Math.floor(((bx + 1) * W) / SIG_W))
+      let sum = 0, n = 0
+      for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) { sum += d[(y * W + x) * 4]; n++ }
+      out[by * SIG_W + bx] = sum / n
+    }
+  }
+  return out
+}
+
+const toB64 = (u8) => btoa(String.fromCharCode(...u8))
+const fromB64 = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0))
+
+function sigDist(a, b) {
+  let diff = 0, ink = 0
+  for (let i = 0; i < a.length; i++) {
+    diff += Math.abs(a[i] - b[i])
+    ink += 255 - a[i] + (255 - b[i])
+  }
+  return ink ? (2 * diff) / ink : 1
+}
+
+function findName(server, sig) {
+  if (!server) return null
+  let best = null
+  for (const e of nameMemory.value) {
+    if (e.server !== server) continue
+    const d = sigDist(sig, fromB64(e.sig))
+    if (d < NAME_MAX && (!best || d < best.d)) best = { e, d }
+  }
+  return best?.e ?? null
+}
+
+export function rememberName(row) {
+  const name = row.name?.trim()
+  if (!row.sig || !name || name === row.nameInit) return // запоминаем только реальные правки
+  const sig = fromB64(row.sig)
+  const entry = { server: row.server, sig: row.sig, name }
+  const i = nameMemory.value.findIndex((e) => e.server === row.server && sigDist(sig, fromB64(e.sig)) < NAME_MAX)
+  if (i >= 0) nameMemory.value[i] = entry
+  else nameMemory.value.push(entry)
+  row.known = true
+  row.nameInit = name
+}
+
+// оригинальный (цветной) кроп для показа
+function thumb(bmp, s, [x, y, w, h]) {
+  const c = document.createElement('canvas')
+  c.width = w; c.height = h
+  c.getContext('2d').drawImage(bmp, x * s, y * s, w * s, h * s, 0, 0, w, h)
+  return c.toDataURL('image/jpeg', 0.8)
+}
+
 const REF_W = 1080
 const CARD_H = 262
 const HEADER_H = 62
@@ -170,12 +238,21 @@ export async function parseLegionPage(file, { firstPage = false } = {}) {
     const tag = await read(crop(bmp, s, r(150, 5, 190, 52)), 'EUR-S0123456789')
     const tm = /([A-Z]{3})?\W*S?(\d{3})/.exec(tag)
 
+    const server = tm ? `${tm[1] ?? 'EUR'}-S${tm[2]}` : ''
+
     const nameCrop = r(340, 8, 495, 46)
-    let nameRaw = await read(crop(bmp, s, nameCrop, { K: 4, bin: 120 }))
-    if (mixedScript(nameRaw)) {
-      nameRaw = await read(crop(bmp, s, nameCrop, { K: 4, bin: 120 }), '', '7', 'eng')
+    const nameCanvas = crop(bmp, s, nameCrop, { K: 4, bin: 120 })
+    const sig = signature(nameCanvas)
+    const hit = findName(server, sig)
+
+    let name
+    if (hit) {
+      name = hit.name
+    } else {
+      let nameRaw = await read(nameCanvas)
+      if (mixedScript(nameRaw)) nameRaw = await read(nameCanvas, '', '7', 'eng')
+      name = cleanName(nameRaw) || nameRaw.trim()
     }
-    const name = cleanName(nameRaw) || nameRaw.trim()
 
     const ie = iconEnd(img, s, top)
     const cx = ie != null ? ie + 6 : 890
@@ -186,8 +263,12 @@ export async function parseLegionPage(file, { firstPage = false } = {}) {
     const row = {
       rank: null,
       ocrRank: /^\d{1,3}$/.test(rankRaw) ? Number(rankRaw) : null,
-      server: tm ? `${tm[1] ?? 'EUR'}-S${tm[2]}` : '',
+      server,
       name,
+      nameInit: name,
+      known: !!hit,
+      sig: toB64(sig),
+      nameImg: thumb(bmp, s, nameCrop),
       contribution: parseAmount(contributionRaw) ?? '',
       contributionRaw,
     }

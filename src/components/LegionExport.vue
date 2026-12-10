@@ -2,8 +2,10 @@
 <script setup>
 import { ref, computed } from 'vue'
 import { useClipboard } from '@vueuse/core'
-import { COLUMNS, parseLegionPage, mergePages, toCsv, toTsv } from '@/composable/useLegionImport.js'
+import { COLUMNS, parseLegionPage, mergePages, toCsv, toTsv, rememberName, nameMemory } from '@/composable/useLegionImport.js'
+import iMdiCheck from '~icons/mdi/check-circle-outline'
 
+const plainCols = COLUMNS.filter((c) => c.key !== 'name')
 const { copy, copied } = useClipboard()
 
 const input = ref(null)
@@ -73,11 +75,24 @@ function download() {
 
       <v-data-table v-if="rows.length" :headers="headers" :items="rows" items-per-page="-1"
                     density="compact" hide-default-footer>
-        <template v-for="c in COLUMNS" :key="c.key" #[`item.${c.key}`]="{ item }">
+        <template v-for="c in plainCols" :key="c.key" #[`item.${c.key}`]="{ item }">
           <v-text-field v-model="item[c.key]" variant="plain" density="compact" hide-details
                         :style="{ minWidth: (widths[c.key] ?? 60) + 'px' }" />
         </template>
+        <template #item.name="{ item }">
+          <div style="min-width: 260px">
+            <img v-if="item.nameImg" :src="item.nameImg" style="display: block; max-width: 100%" alt="">
+            <v-text-field
+              v-model="item.name"
+              variant="plain" density="compact" hide-details
+              :append-inner-icon="item.known ? iMdiCheck : undefined"
+              @update:focused="(f) => !f && rememberName(item)"
+            />
+          </div>
+        </template>
       </v-data-table>
+
+      <div class="text-caption text-medium-emphasis mt-2">Запомнено ников: {{ nameMemory.length }}</div>
     </v-card-text>
   </v-card>
 </template>
