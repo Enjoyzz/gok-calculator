@@ -23,7 +23,13 @@ const loading = ref(false)
 const progress = ref(0)
 const rows = ref([])
 
-const headers = COLUMNS.map((c) => ({title: c.title, key: c.key, sortable: false, export: c.export, readonly: c.readonly}))
+const headers = COLUMNS.map((c) => ({
+  title: c.title,
+  key: c.key,
+  sortable: false,
+  export: c.export,
+  readonly: c.readonly
+}))
 
 const selected = reactive(
   Object.fromEntries(headers.map((c) => [c.key, !!c.export]))
@@ -72,9 +78,6 @@ function download() {
 }
 
 
-onMounted(()=>{
-
-})
 </script>
 
 <template>
@@ -127,7 +130,7 @@ onMounted(()=>{
                   @update:model-value="(v) => (selected[column.key] = v)"
                 >
                   <template #label>
-                    <div class="ps-3 text-body-small">{{column.title}}</div>
+                    <div class="ps-3 text-body-small">{{ column.title }}</div>
                   </template>
                 </v-checkbox>
               </th>
