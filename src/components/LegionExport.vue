@@ -3,15 +3,8 @@
 import {computed, ref} from 'vue'
 import {useClipboard, useLocalStorage} from '@vueuse/core'
 import {
-  COLUMNS,
-  exportSettings,
-  importSettings,
-  mergePages,
-  nameMemory,
-  parseLegionPage,
-  rememberName,
-  toCsv,
-  toTsv
+  buildExport, applyExportOpts, exportOpts, memoryName,
+  COLUMNS, exportSettings, importSettings, mergePages, nameMemory, parseLegionPage, rememberName, toCsv, toTsv,
 } from '@/composable/useLegionImport.js'
 import {driveEnabled, driveRead, driveWrite, preloadGsi} from '@/composable/useGoogleDrive.js'
 import iMdiCheck from '~icons/mdi/check-circle-outline'
@@ -27,7 +20,7 @@ import iMdiUpload from '~icons/mdi/upload'
 import iMdiDownload from '~icons/mdi/download'
 import iMdiGoogleDrive from '~icons/mdi/google-drive'
 
-const plainCols = COLUMNS.filter((c) => !['name', 'twin'].includes(c.key))
+const plainCols = COLUMNS.filter((c) => !['name', 'main'].includes(c.key))
 const {copy, copied} = useClipboard()
 
 const syncing = ref(false)
@@ -38,9 +31,6 @@ const loading = ref(false)
 const progress = ref(0)
 const rows = ref([])
 
-const includeTwins = ref(false)
-const exportRows = computed(() => (includeTwins.value ? rows.value : rows.value.filter((r) => !r.twin)))
-const twinCount = computed(() => rows.value.filter((r) => r.twin).length)
 
 const headers = COLUMNS.map((c) => ({
   title: c.title,
@@ -69,6 +59,35 @@ const gaps = computed(() => {
 
 const settingsInput = ref(null)
 const snack = ref({show: false, text: ''})
+
+const exp = computed(() => buildExport(rows.value, selectedColumns.value, exportOpts.value))
+const sumItems = COLUMNS.filter((c) => c.sum).map((c) => ({ title: c.title, value: c.key }))
+const sepItems = [{ title: 'запятая', value: ', ' }, { title: 'точка с запятой', value: '; ' }]
+const twinTotal = computed(() => rows.value.filter((r) => r.mainId).length)
+
+const twinsByMain = computed(() => {
+  const m = new Map()
+  for (const r of rows.value) if (r.mainId) m.set(r.mainId, (m.get(r.mainId) ?? 0) + 1)
+  return m
+})
+const twinsOf = (r) => twinsByMain.value.get(r.entryId) ?? 0
+
+// по умолчанию в списке сам игрок; выбрать можно только основных (не твинов)
+function mainItems(item) {
+  const items = [{ title: item.name || '—', value: item.entryId }]
+  for (const r of rows.value) if (!r.mainId && r.entryId !== item.entryId) items.push({ title: r.name, value: r.entryId })
+  if (item.mainId && !rows.value.some((r) => r.entryId === item.mainId)) {
+    items.push({ title: `${memoryName(item.mainId) ?? '?'} (нет в списке)`, value: item.mainId })
+  }
+  return items
+}
+
+function setMain(item, v) {
+  const main = rows.value.find((r) => r.entryId === v)
+  item.mainId = v === item.entryId ? null : v
+  if (main && v !== item.entryId) rememberName(main, true) // чтобы ссылка не повисла
+  rememberName(item, true)
+}
 
 async function onFiles(e) {
   // порядок как выбрали: сверху вниз по списку
@@ -108,7 +127,7 @@ function download() {
 
 function saveSettings() {
   const url = URL.createObjectURL(
-    new Blob([exportSettings({columns: selectedColumns.value})], {type: 'application/json'})
+    new Blob([exportSettings({ columns: selectedColumns.value, export: exportOpts.value })], {type: 'application/json'})
   )
   Object.assign(document.createElement('a'), {href: url, download: 'legion-settings.json'}).click()
   URL.revokeObjectURL(url)
@@ -119,8 +138,9 @@ async function loadSettings(e) {
   e.target.value = ''
   if (!file) return
   try {
-    const {added, updated, columns} = importSettings(await file.text())
+    const { added, updated, columns, export: exp2 } = importSettings(text)
     if (columns) for (const c of headers) if (!c.readonly) selected[c.key] = columns.includes(c.key)
+    applyExportOpts(exp2)
     snack.value = {show: true, text: `Ников добавлено: ${added}, обновлено: ${updated}`}
   } catch {
     snack.value = {show: true, text: 'Неверный файл настроек'}
@@ -133,11 +153,12 @@ async function syncDrive() {
     let text = 'Синхронизировано'
     const remote = await driveRead()
     if (remote) {
-      const {added, updated, columns} = importSettings(remote)
+      const { added, updated, columns, export: exp2 } = importSettings(text)
       if (columns) for (const c of headers) if (!c.readonly) selected[c.key] = columns.includes(c.key)
+      applyExportOpts(exp2)
       text = `С Диска: добавлено ${added}, обновлено ${updated}`
     }
-    await driveWrite(exportSettings({columns: selectedColumns.value}))
+    await driveWrite(exportSettings({ columns: selectedColumns.value, export: exportOpts.value }))
     snack.value = {show: true, text}
     driveUsed.value = true
   } catch (e) {
@@ -147,14 +168,6 @@ async function syncDrive() {
     syncing.value = false
   }
 }
-
-watch(includeTwins, (value) => {
-  selected.twin = value
-}, {immediate: true})
-
-watch(() => selected.twin, (value) => {
-  includeTwins.value = value
-}, {immediate: true})
 
 onMounted(() => {
   if (driveEnabled && driveUsed.value) preloadGsi()
@@ -279,13 +292,30 @@ onMounted(() => {
 
           <v-sheet>
             <v-card-text>
-              <v-switch
-                v-model="includeTwins"
-                color="primary"
-                density="compact"
-                hide-details
-                :label="`Включать твинов (${twinCount})`"
-              />
+              <div class="text-caption mb-1">Твины ({{ twinTotal }})</div>
+              <v-btn-toggle v-model="exportOpts.mode" mandatory density="compact" divided color="primary">
+                <v-btn value="split">Раздельно</v-btn>
+                <v-btn value="skip">Без твинов</v-btn>
+                <v-btn value="merge">Склеить</v-btn>
+              </v-btn-toggle>
+
+              <template v-if="exportOpts.mode === 'merge'">
+                <v-select
+                  v-model="exportOpts.sumKeys"
+                  :items="sumItems"
+                  multiple chips
+                  label="Суммировать с твинами"
+                  variant="outlined" density="compact" hide-details class="mt-3"
+                />
+                <v-switch v-model="exportOpts.listNames" label="Список имён твинов" color="primary" density="compact" hide-details />
+                <v-select
+                  v-if="exportOpts.listNames"
+                  v-model="exportOpts.sep"
+                  :items="sepItems"
+                  label="Разделитель"
+                  variant="outlined" density="compact" hide-details
+                />
+              </template>
             </v-card-text>
             <v-list prepend-gap="10">
               <v-list-item
@@ -296,7 +326,7 @@ onMounted(() => {
               <v-list-item
                 :disabled="!rows.length"
                 :prepend-icon="iMdiContentCopy"
-                @click="copy(toTsv(exportRows, selectedColumns))"
+                @click="new Blob([toCsv(exp.value)], { type: 'text/csv;charset=utf-8' })"
               >
                 <template #title>
                   {{ copied ? 'Скопировано' : 'Копировать' }}
@@ -350,16 +380,19 @@ onMounted(() => {
           />
         </template>
 
-        <template #item.twin="{ item }">
-          <div style="min-width: 100px">
-            <v-checkbox-btn
-              :model-value="item.twin"
-              density="compact"
-              :true-icon="iMdiCheckboxMarked"
-              :false-icon="iMdiCheckboxBlank"
-              @update:model-value="(v) => { item.twin = v; rememberName(item) }"
-            />
-          </div>
+        <template #item.main="{ item }">
+          <v-autocomplete
+            :model-value="item.mainId ?? item.entryId"
+            :items="mainItems(item)"
+            :disabled="twinsOf(item) > 0"
+            variant="plain" density="compact" hide-details
+            style="min-width: 200px"
+            @update:model-value="(v) => setMain(item, v)"
+          >
+            <template #append-inner>
+              <v-chip v-if="twinsOf(item)" size="x-small" class="me-1">+{{ twinsOf(item) }}</v-chip>
+            </template>
+          </v-autocomplete>
         </template>
 
         <template #item.name="{ item }">
