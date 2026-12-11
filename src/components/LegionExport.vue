@@ -72,6 +72,10 @@ const twinsByMain = computed(() => {
 })
 const twinsOf = (r) => twinsByMain.value.get(r.entryId) ?? 0
 
+
+const tableRows = computed(() => [...rows.value].sort((a, b) => Number(b.fresh) - Number(a.fresh)))
+const freshCount = computed(() => rows.value.filter((r) => !r.known).length)
+
 // по умолчанию в списке сам игрок; выбрать можно только основных (не твинов)
 function mainItems(item) {
   const items = [{ title: item.name || '—', value: item.entryId }]
@@ -189,6 +193,10 @@ onMounted(() => {
       <template v-if="gaps.length > 15">… (всего {{ gaps.length }})</template>
       .
       Не хватает скриншотов или не прочиталось место.
+    </v-alert>
+
+    <v-alert v-if="freshCount" type="info" variant="tonal" density="compact" class="mb-3">
+      Новых или не узнанных ников: {{ freshCount }}, они вверху таблицы. Проверьте по картинке: новичок это или сменил ник.
     </v-alert>
 
     <input ref="settingsInput" type="file" accept="application/json,.json" hidden @change="loadSettings">
@@ -369,7 +377,8 @@ onMounted(() => {
       <v-data-table
         v-if="rows.length > 0"
         :headers="headers"
-        :items="rows"
+        :items="tableRows"
+        :row-props="({ item }) => ({ style: item.known ? undefined : 'background: rgba(var(--v-theme-warning), 0.15)' })"
         items-per-page="-1"
         density="compact"
         striped="odd"
@@ -407,6 +416,7 @@ onMounted(() => {
 
         <template #item.name="{ item }">
           <div style="min-width: 260px">
+            <v-chip v-if="!item.known" size="x-small" color="warning" variant="flat" class="mb-1">новый</v-chip>
             <img v-if="item.nameImg" :src="item.nameImg" style="display: block; max-width: 100%" alt="">
             <v-text-field
               v-model="item.name"

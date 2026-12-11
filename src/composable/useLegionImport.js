@@ -381,6 +381,7 @@ export async function parseLegionPage(file, {
       mainId: hit?.mainId ?? null,
       mainInit: hit?.mainId ?? null,
       known: !!hit,
+      fresh: !hit,
       sig: toB64(sig),
       nameImg: thumb(bmp, s, nameCrop),
       contribution: parseAmount(contributionRaw) ?? '',
