@@ -30,7 +30,7 @@ const loading = ref(false)
 const progress = ref(0)
 const rows = ref([])
 
-const includeTwins = ref(true)
+const includeTwins = ref(false)
 const exportRows = computed(() => (includeTwins.value ? rows.value : rows.value.filter((r) => !r.twin)))
 const twinCount = computed(() => rows.value.filter((r) => r.twin).length)
 
@@ -138,6 +138,14 @@ async function syncDrive() {
   }
 }
 
+watch(includeTwins, (value) => {
+    selected.twin = value
+}, {immediate: true})
+
+watch(()=>selected.twin, (value) => {
+  includeTwins.value = value
+}, {immediate: true})
+
 onMounted(() => {
   if (driveEnabled && driveUsed.value) preloadGsi()
 })
@@ -157,10 +165,6 @@ onMounted(() => {
       <div class="d-flex flex-wrap align-center ga-3 mb-3">
         <v-btn variant="tonal" :loading="loading" @click="input.click()">
           Загрузить скриншоты
-          <template #loader>
-            <v-progress-circular indeterminate width="1"/>
-            {{ progress.toFixed() }}%
-          </template>
         </v-btn>
         <v-btn variant="text" @click="saveSettings">Сохранить настройки</v-btn>
         <v-btn variant="text" @click="settingsInput.click()">Загрузить настройки</v-btn>
@@ -190,22 +194,36 @@ onMounted(() => {
         </v-btn>
       </div>
       <input ref="input" type="file" accept="image/*" multiple hidden @change="onFiles">
-      <v-progress-linear v-if="loading" :indeterminate="progress === 0" :model-value="progress" class="mb-3"/>
 
-      <v-data-table v-if="rows.length" :headers="headers" :items="rows" items-per-page="-1"
-                    density="compact" hide-default-footer>
+      <div class="text-caption text-medium-emphasis mt-2">Запомнено ников: {{ nameMemory.length }}</div>
+
+      <v-progress-linear v-if="loading" color="black" :indeterminate="progress === 0" height="20" :model-value="progress" class="mb-3">
+        <span v-if="progress > 0" class="text-body-small" :class="{'text-white': progress > 50}">{{ progress.toFixed() }}%</span>
+      </v-progress-linear>
+
+      <v-data-table-virtual
+        v-if="rows.length > 0"
+        :headers="headers"
+        striped="odd"
+        fixed-header
+                    :items="rows" items-per-page="-1"
+                    density="compact" >
         <template v-for="c in plainCols" :key="c.key" #[`item.${c.key}`]="{ item }">
           <v-text-field v-model="item[c.key]" variant="plain" density="compact" hide-details
                         :style="{ minWidth: (widths[c.key] ?? 60) + 'px' }"/>
         </template>
         <template #item.twin="{ item }">
-          <v-checkbox-btn
-            :model-value="item.twin"
-            density="compact"
-            :true-icon="iMdiCheckboxMarked"
-            :false-icon="iMdiCheckboxBlank"
-            @update:model-value="(v) => { item.twin = v; rememberName(item) }"
-          />
+          <div style="min-width: 100px">
+
+            <v-checkbox-btn
+              :model-value="item.twin"
+              density="compact"
+              :true-icon="iMdiCheckboxMarked"
+              :false-icon="iMdiCheckboxBlank"
+              @update:model-value="(v) => { item.twin = v; rememberName(item) }"
+            />
+
+          </div>
         </template>
         <template v-slot:headers="{ columns }">
           <tr>
@@ -221,7 +239,7 @@ onMounted(() => {
                   @update:model-value="(v) => (selected[column.key] = v)"
                 >
                   <template #label>
-                    <div class="ps-3 text-body-small">{{ column.title }}</div>
+                    <div class="ps-3 text-body-small ">{{ column.title }}</div>
                   </template>
                 </v-checkbox>
               </th>
@@ -240,8 +258,8 @@ onMounted(() => {
             />
           </div>
         </template>
-      </v-data-table>
-      <div class="text-caption text-medium-emphasis mt-2">Запомнено ников: {{ nameMemory.length }}</div>
+      </v-data-table-virtual>
+
     </v-card-text>
   </v-card>
 </template>

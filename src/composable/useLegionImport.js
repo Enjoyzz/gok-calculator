@@ -57,7 +57,7 @@ function findName(server, sig) {
   const cands = []
   for (const e of nameMemory.value) {
     if (e.server !== server) continue
-    cands.push({ e, d: sigDist(sig, fromB64(e.sig)) })
+    cands.push({e, d: sigDist(sig, fromB64(e.sig))})
   }
   cands.sort((a, b) => a.d - b.d)
   console.debug('name match', server, cands.slice(0, 3).map((c) => [c.e.name, +c.d.toFixed(2)]))
@@ -76,7 +76,7 @@ export function rememberName(row, force = false) {
   if (!force && name === row.nameInit && twin === !!row.twinInit) return // ничего не менялось
 
   const sig = fromB64(row.sig)
-  const entry = { server: row.server, sig: row.sig, name, twin, t: Date.now() }
+  const entry = {server: row.server, sig: row.sig, name, twin, t: Date.now()}
   const i = nameMemory.value.findIndex((e) => e.server === row.server && sigDist(sig, fromB64(e.sig)) < NAME_MAX)
   if (i >= 0) nameMemory.value[i] = entry
   else nameMemory.value.push(entry)
@@ -100,8 +100,10 @@ const HEADER_H = 62
 
 export const COLUMNS = [
   {key: 'server', title: 'Сервер', export: false, readonly: false},
-  { key: 'twin', title: 'Твин', export: false, readonly: false },
+
   {key: 'name', title: 'Игрок', export: true, readonly: true},
+  {key: 'twin', title: 'Твин?', export: false, readonly: false},
+
   {key: 'contribution', title: 'Взнос', export: true, readonly: true},
   // TODO: переименуйте по смыслу иконок
   {key: 'helmet', title: 'Кол-во подборов', export: false, readonly: false},
@@ -258,7 +260,10 @@ export function parseAmount(text) {
   return Math.round(parseFloat(m[1].replace(',', '.')) * (MULT[(m[2] || '').toUpperCase()] ?? 1))
 }
 
-export async function parseLegionPage(file, { firstPage = false, onProgress = () => {} } = {}) {
+export async function parseLegionPage(file, {
+  firstPage = false, onProgress = () => {
+  }
+} = {}) {
   const bmp = await createImageBitmap(file)
   const s = bmp.width / REF_W
 
@@ -288,9 +293,9 @@ export async function parseLegionPage(file, { firstPage = false, onProgress = ()
     const server = tm ? `${tm[1] ?? 'EUR'}-S${tm[2]}` : ''
 
     const nameCrop = r(340, 8, 495, 46)
-    const nameCanvas = crop(bmp, s, nameCrop, { K: 4, bin: 120 })
+    const nameCanvas = crop(bmp, s, nameCrop, {K: 4, bin: 120})
     const [sx, sy, sw, sh] = SIG_RECT
-    const sig = signature(crop(bmp, s, r(sx, sy, sw, sh), { K: 4, bin: 120 }))
+    const sig = signature(crop(bmp, s, r(sx, sy, sw, sh), {K: 4, bin: 120}))
 
     const hit = findName(server, sig)
 
@@ -364,7 +369,7 @@ export const toCsv = (rows, columns = []) => '\ufeff' + matrix(rows, columns).ma
 export const toTsv = (rows, columns = []) => matrix(rows, columns).map((l) => l.join('\t')).join('\n')
 
 export const exportSettings = (extra = {}) =>
-  JSON.stringify({ v: 1, ...extra, names: nameMemory.value })
+  JSON.stringify({v: 1, ...extra, names: nameMemory.value})
 
 // при совпадении подписи запись из файла заменяет локальную
 export function importSettings(text) {
@@ -375,13 +380,22 @@ export function importSettings(text) {
   for (const e of data.names) {
     if (!e?.server || !e?.name || typeof e.sig !== 'string') continue
     let sig
-    try { sig = fromB64(e.sig) } catch { continue }
+    try {
+      sig = fromB64(e.sig)
+    } catch {
+      continue
+    }
     if (sig.length !== SIG_W * SIG_H) continue
 
-    const entry = { server: e.server, sig: e.sig, name: String(e.name), twin: !!e.twin, t: Number(e.t) || 0 }
+    const entry = {server: e.server, sig: e.sig, name: String(e.name), twin: !!e.twin, t: Number(e.t) || 0}
     const i = nameMemory.value.findIndex((x) => x.server === e.server && sigDist(sig, fromB64(x.sig)) < NAME_MAX)
-    if (i < 0) { nameMemory.value.push(entry); added++ }
-    else if (entry.t > (nameMemory.value[i].t ?? 0)) { nameMemory.value[i] = entry; updated++ }
+    if (i < 0) {
+      nameMemory.value.push(entry);
+      added++
+    } else if (entry.t > (nameMemory.value[i].t ?? 0)) {
+      nameMemory.value[i] = entry;
+      updated++
+    }
   }
-  return { added, updated, columns: Array.isArray(data.columns) ? data.columns : null }
+  return {added, updated, columns: Array.isArray(data.columns) ? data.columns : null}
 }
