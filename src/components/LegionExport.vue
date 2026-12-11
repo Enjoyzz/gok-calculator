@@ -17,6 +17,12 @@ import {driveEnabled, driveRead, driveWrite, preloadGsi} from '@/composable/useG
 import iMdiCheck from '~icons/mdi/check-circle-outline'
 import iMdiCheckboxBlank from '~icons/mdi/checkbox-blank-outline'
 import iMdiCheckboxMarked from '~icons/mdi/checkbox-marked'
+import iMdiMenuDown from '~icons/mdi/menu-down'
+import iMdiFileScv from '~icons/mdi/file-delimited'
+import iMdiContentCopy from '~icons/mdi/content-copy'
+import iMdiContentSave from '~icons/mdi/content-save'
+import iMdiClose from '~icons/mdi/close'
+import iMdiInformation from '~icons/mdi/information'
 
 const plainCols = COLUMNS.filter((c) => !['name', 'twin'].includes(c.key))
 const {copy, copied} = useClipboard()
@@ -160,6 +166,8 @@ onMounted(() => {
       variant="tonal"
       density="compact"
       class="mb-3"
+      :icon="iMdiInformation"
+      :close-icon="iMdiClose"
     >
       Нет мест: {{ gaps.slice(0, 15).join(', ') }}
       <template v-if="gaps.length > 15">… (всего {{ gaps.length }})</template>
@@ -167,39 +175,107 @@ onMounted(() => {
       Не хватает скриншотов или не прочиталось место.
     </v-alert>
 
+    <input ref="settingsInput" type="file" accept="application/json,.json" hidden @change="loadSettings">
+    <input ref="input" type="file" accept="image/*" multiple hidden @change="onFiles">
+
+    <v-snackbar v-model="snack.show" timeout="4000">{{ snack.text }}</v-snackbar>
+
     <v-card-text>
       <div class="d-flex flex-wrap align-center ga-3 mb-3">
+
         <v-btn variant="tonal" :loading="loading" @click="input.click()">
           Загрузить скриншоты
         </v-btn>
-        <v-btn variant="text" @click="saveSettings">Сохранить настройки</v-btn>
-        <v-btn variant="text" @click="settingsInput.click()">Загрузить настройки</v-btn>
-        <input ref="settingsInput" type="file" accept="application/json,.json" hidden @change="loadSettings">
-        <div v-if="driveEnabled">
-          <v-btn variant="tonal" :loading="syncing" @click="syncDrive">
-            Синхронизировать с Google Диском
-          </v-btn>
-          <div class="text-caption text-medium-emphasis">
-            Запомненные ники хранятся в скрытой папке вашего Google Диска, доступной только этому приложению.
-          </div>
-        </div>
-        <v-snackbar v-model="snack.show" timeout="4000">{{ snack.text }}</v-snackbar>
-        <v-btn :disabled="!rows.length" variant="text" @click="rows.forEach((r) => rememberName(r, true))">
-          Запомнить все ники
-        </v-btn>
-        <v-switch
-          v-model="includeTwins"
-          color="primary"
-          density="compact"
-          hide-details
-          :label="`Включать твинов (${twinCount})`"
+
+        <v-spacer />
+
+        <v-btn
+          :icon="iMdiContentSave"
+          :disabled="!rows.length"
+          variant="text"
+          title="Запомнить все ники"
+          @click="rows.forEach((r) => rememberName(r, true))"
         />
-        <v-btn :disabled="!rows.length" variant="tonal" @click="download">CSV</v-btn>
-        <v-btn :disabled="!rows.length" variant="text" @click="copy(toTsv(exportRows, selectedColumns))">
-          {{ copied ? 'Скопировано' : 'Копировать для Sheets' }}
-        </v-btn>
+
+        <v-menu
+          :close-on-content-click="false"
+          variant="text"
+        >
+          <template v-slot:activator="{ props }">
+            <v-btn
+              v-bind="props"
+              variant="text"
+              :append-icon="iMdiMenuDown"
+            >
+              Настройки
+            </v-btn>
+          </template>
+
+          <v-list>
+            <v-list-item @click="saveSettings" title="Сохранить настройки"/>
+            <v-list-item @click="settingsInput.click()" title="Загрузить настройки"/>
+            <v-list-item
+              v-if="driveEnabled"
+              @click="syncDrive"
+              :loading="syncing"
+            >
+              <template #title>
+                    <span>
+                      Синхронизация с GoogleDrive
+                    </span>
+              </template>
+              <template #subtitle>
+                    <span class="text-wrap text-medium-emphasis">
+                      Запомненные ники хранятся в скрытой папке вашего Google Диска, доступной только этому приложению.
+                    </span>
+              </template>
+            </v-list-item>
+          </v-list>
+
+        </v-menu>
+        <v-menu
+          :close-on-content-click="false"
+          variant="text"
+        >
+          <template v-slot:activator="{ props }">
+            <v-btn
+              v-bind="props"
+              variant="text"
+              :append-icon="iMdiMenuDown"
+            >
+              Экспорт
+            </v-btn>
+          </template>
+
+          <v-sheet>
+            <v-card-text>
+              <v-switch
+                v-model="includeTwins"
+                color="primary"
+                density="compact"
+                hide-details
+                :label="`Включать твинов (${twinCount})`"
+              />
+            </v-card-text>
+            <v-list prepend-gap="10">
+              <v-list-item
+                :disabled="!rows.length"
+                :prepend-icon="iMdiFileScv"
+                @click="download" title="CSV"
+              />
+              <v-list-item
+                :disabled="!rows.length"
+                :prepend-icon="iMdiContentCopy"
+                @click="copy(toTsv(exportRows, selectedColumns))"
+              >
+                <template #title>
+                  {{ copied ? 'Скопировано' : 'Копировать' }}
+                </template>
+              </v-list-item>
+            </v-list>
+          </v-sheet>
+        </v-menu>
       </div>
-      <input ref="input" type="file" accept="image/*" multiple hidden @change="onFiles">
 
       <div class="text-caption text-medium-emphasis mt-2">Запомнено ников: {{ nameMemory.length }}</div>
 
@@ -228,6 +304,7 @@ onMounted(() => {
         density="compact"
         striped="odd"
         fixed-header
+        hide-default-footer
       >
         <template
           v-for="c in plainCols"
@@ -239,7 +316,7 @@ onMounted(() => {
             variant="plain"
             density="compact"
             hide-details
-            :style="{minWidth: (widths[c.key] ?? 60) + 'px'}"
+            :style="{minWidth: (widths[c.key] ?? 100) + 'px'}"
           />
         </template>
 
