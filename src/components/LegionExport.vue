@@ -299,6 +299,15 @@ onMounted(() => {
                 <v-btn value="merge">Склеить</v-btn>
               </v-btn-toggle>
 
+              <v-switch
+                v-if="exportOpts.mode === 'split'"
+                v-model="selected.main"
+                label="Колонка «Основной ник»"
+                color="primary"
+                density="compact"
+                hide-details
+              />
+
               <template v-if="exportOpts.mode !== 'split'">
                 <v-select
                   v-if="exportOpts.mode === 'merge'"
