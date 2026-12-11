@@ -24,7 +24,6 @@ const {copy, copied} = useClipboard()
 const syncing = ref(false)
 const driveUsed = useLocalStorage('legion-drive-used', false)
 
-
 const input = ref(null)
 const loading = ref(false)
 const progress = ref(0)
@@ -59,6 +58,9 @@ const gaps = computed(() => {
   return Array.from({length: max}, (_, i) => i + 1).filter((n) => !have.has(n))
 })
 
+const settingsInput = ref(null)
+const snack = ref({show: false, text: ''})
+
 async function onFiles(e) {
   // порядок как выбрали: сверху вниз по списку
   const files = [...e.target.files]
@@ -75,7 +77,7 @@ async function onFiles(e) {
         firstPage: i === 0,
         onProgress: (p) => {
           progress.value = ((i + p) / files.length) * 100
-        },
+        }
       }))
     }
     progress.value = 100
@@ -87,18 +89,17 @@ async function onFiles(e) {
 
 function download() {
   console.log('selectedColumns', selectedColumns.value)
-  const url = URL.createObjectURL(new Blob([toCsv(exportRows.value, selectedColumns.value)], {type: 'text/csv;charset=utf-8'}))
-  const a = Object.assign(document.createElement('a'), {href: url, download: `legion.csv`})
+  const url = URL.createObjectURL(
+    new Blob([toCsv(exportRows.value, selectedColumns.value)], {type: 'text/csv;charset=utf-8'})
+  )
+  const a = Object.assign(document.createElement('a'), {href: url, download: 'legion.csv'})
   a.click()
   URL.revokeObjectURL(url)
 }
 
-const settingsInput = ref(null)
-const snack = ref({show: false, text: ''})
-
 function saveSettings() {
   const url = URL.createObjectURL(
-    new Blob([exportSettings({columns: selectedColumns.value})], {type: 'application/json'}),
+    new Blob([exportSettings({columns: selectedColumns.value})], {type: 'application/json'})
   )
   Object.assign(document.createElement('a'), {href: url, download: 'legion-settings.json'}).click()
   URL.revokeObjectURL(url)
@@ -139,22 +140,27 @@ async function syncDrive() {
 }
 
 watch(includeTwins, (value) => {
-    selected.twin = value
+  selected.twin = value
 }, {immediate: true})
 
-watch(()=>selected.twin, (value) => {
+watch(() => selected.twin, (value) => {
   includeTwins.value = value
 }, {immediate: true})
 
 onMounted(() => {
   if (driveEnabled && driveUsed.value) preloadGsi()
 })
-
 </script>
 
 <template>
   <v-card variant="text">
-    <v-alert v-if="gaps.length" type="warning" variant="tonal" density="compact" class="mb-3">
+    <v-alert
+      v-if="gaps.length"
+      type="warning"
+      variant="tonal"
+      density="compact"
+      class="mb-3"
+    >
       Нет мест: {{ gaps.slice(0, 15).join(', ') }}
       <template v-if="gaps.length > 15">… (всего {{ gaps.length }})</template>
       .
@@ -197,24 +203,48 @@ onMounted(() => {
 
       <div class="text-caption text-medium-emphasis mt-2">Запомнено ников: {{ nameMemory.length }}</div>
 
-      <v-progress-linear v-if="loading" color="black" :indeterminate="progress === 0" height="20" :model-value="progress" class="mb-3">
-        <span v-if="progress > 0" class="text-body-small" :class="{'text-white': progress > 50}">{{ progress.toFixed() }}%</span>
+      <v-progress-linear
+        v-if="loading"
+        color="black"
+        :indeterminate="progress === 0"
+        height="20"
+        :model-value="progress"
+        class="mb-3"
+      >
+        <span
+          v-if="progress > 0"
+          class="text-body-small"
+          :class="{'text-white': progress > 50}"
+        >
+          {{ progress.toFixed() }}%
+        </span>
       </v-progress-linear>
 
-      <v-data-table-virtual
+      <v-data-table
         v-if="rows.length > 0"
         :headers="headers"
+        :items="rows"
+        items-per-page="-1"
+        density="compact"
         striped="odd"
         fixed-header
-                    :items="rows" items-per-page="-1"
-                    density="compact" >
-        <template v-for="c in plainCols" :key="c.key" #[`item.${c.key}`]="{ item }">
-          <v-text-field v-model="item[c.key]" variant="plain" density="compact" hide-details
-                        :style="{ minWidth: (widths[c.key] ?? 60) + 'px' }"/>
+      >
+        <template
+          v-for="c in plainCols"
+          :key="c.key"
+          #[`item.${c.key}`]="{ item }"
+        >
+          <v-text-field
+            v-model="item[c.key]"
+            variant="plain"
+            density="compact"
+            hide-details
+            :style="{minWidth: (widths[c.key] ?? 60) + 'px'}"
+          />
         </template>
+
         <template #item.twin="{ item }">
           <div style="min-width: 100px">
-
             <v-checkbox-btn
               :model-value="item.twin"
               density="compact"
@@ -222,10 +252,24 @@ onMounted(() => {
               :false-icon="iMdiCheckboxBlank"
               @update:model-value="(v) => { item.twin = v; rememberName(item) }"
             />
-
           </div>
         </template>
-        <template v-slot:headers="{ columns }">
+
+        <template #item.name="{ item }">
+          <div style="min-width: 260px">
+            <img v-if="item.nameImg" :src="item.nameImg" style="display: block; max-width: 100%" alt="">
+            <v-text-field
+              v-model="item.name"
+              variant="plain"
+              density="compact"
+              hide-details
+              :append-inner-icon="item.known ? iMdiCheck : undefined"
+              @update:focused="(f) => !f && rememberName(item)"
+            />
+          </div>
+        </template>
+
+        <template #headers="{ columns }">
           <tr>
             <template v-for="column in columns" :key="column.key">
               <th>
@@ -239,27 +283,14 @@ onMounted(() => {
                   @update:model-value="(v) => (selected[column.key] = v)"
                 >
                   <template #label>
-                    <div class="ps-3 text-body-small ">{{ column.title }}</div>
+                    <div class="ps-3 text-body-small">{{ column.title }}</div>
                   </template>
                 </v-checkbox>
               </th>
             </template>
           </tr>
         </template>
-
-        <template #item.name="{ item }">
-          <div style="min-width: 260px">
-            <img v-if="item.nameImg" :src="item.nameImg" style="display: block; max-width: 100%" alt="">
-            <v-text-field
-              v-model="item.name"
-              variant="plain" density="compact" hide-details
-              :append-inner-icon="item.known ? iMdiCheck : undefined"
-              @update:focused="(f) => !f && rememberName(item)"
-            />
-          </div>
-        </template>
-      </v-data-table-virtual>
-
+      </v-data-table>
     </v-card-text>
   </v-card>
 </template>
