@@ -31,13 +31,17 @@ export const memoryName = (id) => nameMemory.value.find((e) => e.id === id)?.nam
 
 export const exportOpts = useLocalStorage(
   'legion-export-v1',
-  { mode: 'split', sumKeys: ['contribution'], sep: ', ', listNames: false, t: 0 },
+  { mode: 'split', sumKeys: ['contribution'], sep: ', ', listNames: false, copyHeader: true, t: 0 },
   { mergeDefaults: true },
 )
 
 let applying = false
+
 watch(
-  () => JSON.stringify([exportOpts.value.mode, exportOpts.value.sumKeys, exportOpts.value.sep, exportOpts.value.listNames]),
+  () => JSON.stringify([
+    exportOpts.value.mode, exportOpts.value.sumKeys, exportOpts.value.sep,
+    exportOpts.value.listNames, exportOpts.value.copyHeader,
+  ]),
   () => { if (!applying) exportOpts.value.t = Date.now() },
   { flush: 'sync' },
 )
@@ -54,6 +58,7 @@ export function applyExportOpts(o) {
     if (Array.isArray(o.sumKeys)) exportOpts.value.sumKeys = o.sumKeys.filter((k) => sumable.includes(k))
     if (typeof o.sep === 'string' && o.sep.length <= 3) exportOpts.value.sep = o.sep
     if (typeof o.listNames === 'boolean') exportOpts.value.listNames = o.listNames
+    if (typeof o.copyHeader === 'boolean') exportOpts.value.copyHeader = o.copyHeader
     exportOpts.value.t = Number(o.t)
   } finally {
     applying = false
@@ -468,8 +473,10 @@ export function buildExport(rows, keys, opts) {
 
 const matrix = ({ cols, rows }) => [cols.map((c) => c.title), ...rows.map((r) => cols.map((c) => r[c.key]))]
 
-export const toCsv = (exp) => '\ufeff' + matrix(exp).map((l) => l.map(cell).join(';')).join('\r\n')
-export const toTsv = (exp) => matrix(exp).map((l) => l.join('\t')).join('\n')
+export const toCsv = (exp, { header = true } = {}) =>
+  '\ufeff' + matrix(exp).slice(header ? 0 : 1).map((l) => l.map(cell).join(';')).join('\r\n')
+export const toTsv = (exp, { header = true } = {}) =>
+  matrix(exp).slice(header ? 0 : 1).map((l) => l.join('\t')).join('\n')
 
 export const exportSettings = (extra = {}) =>
   JSON.stringify({v: 1, ...extra, names: nameMemory.value})

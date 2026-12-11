@@ -122,7 +122,7 @@ async function onFiles(e) {
 function download() {
   console.log('selectedColumns', selectedColumns.value)
   const url = URL.createObjectURL(
-    new Blob([toCsv(exp.value)], {type: 'text/csv;charset=utf-8'})
+    new Blob([toCsv(exp.value, { header: exportOpts.value.copyHeader })], {type: 'text/csv;charset=utf-8'})
   )
   const a = Object.assign(document.createElement('a'), {href: url, download: 'legion.csv'})
   a.click()
@@ -308,6 +308,14 @@ onMounted(() => {
               </v-btn-toggle>
 
               <v-switch
+                v-model="exportOpts.copyHeader"
+                label="Копировать с заголовками"
+                color="primary"
+                density="compact"
+                hide-details
+              />
+
+              <v-switch
                 v-if="exportOpts.mode === 'split'"
                 v-model="selected.main"
                 label="Колонка «Основной ник»"
@@ -344,7 +352,7 @@ onMounted(() => {
               <v-list-item
                 :disabled="!rows.length"
                 :prepend-icon="iMdiContentCopy"
-                @click="copy(toTsv(exp))"
+                @click="copy(toTsv(exp, { header: exportOpts.copyHeader }))"
               >
                 <template #title>
                   {{ copied ? 'Скопировано' : 'Копировать' }}
