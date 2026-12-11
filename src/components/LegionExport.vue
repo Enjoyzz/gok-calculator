@@ -118,7 +118,7 @@ async function onFiles(e) {
 function download() {
   console.log('selectedColumns', selectedColumns.value)
   const url = URL.createObjectURL(
-    new Blob([toCsv(exportRows.value, selectedColumns.value)], {type: 'text/csv;charset=utf-8'})
+    new Blob([toCsv(exp.value)], {type: 'text/csv;charset=utf-8'})
   )
   const a = Object.assign(document.createElement('a'), {href: url, download: 'legion.csv'})
   a.click()
@@ -299,8 +299,9 @@ onMounted(() => {
                 <v-btn value="merge">Склеить</v-btn>
               </v-btn-toggle>
 
-              <template v-if="exportOpts.mode === 'merge'">
+              <template v-if="exportOpts.mode !== 'split'">
                 <v-select
+                  v-if="exportOpts.mode === 'merge'"
                   v-model="exportOpts.sumKeys"
                   :items="sumItems"
                   multiple chips
@@ -326,7 +327,7 @@ onMounted(() => {
               <v-list-item
                 :disabled="!rows.length"
                 :prepend-icon="iMdiContentCopy"
-                @click="new Blob([toCsv(exp.value)], { type: 'text/csv;charset=utf-8' })"
+                @click="copy(toTsv(exp))"
               >
                 <template #title>
                   {{ copied ? 'Скопировано' : 'Копировать' }}

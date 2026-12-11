@@ -423,13 +423,12 @@ export function buildExport(rows, keys, opts) {
   const { mode, sumKeys = [], sep = ', ', listNames = false } = opts
   const byId = new Map(rows.map((r) => [r.entryId, r]))
 
-  if (mode === 'skip') {
-    return { cols: pick(keys).filter((c) => c.key !== 'main'), rows: rows.filter((r) => !r.mainId) }
-  }
   if (mode === 'split') {
     const mainName = (r) => (r.mainId ? byId.get(r.mainId)?.name ?? memoryName(r.mainId) ?? '' : '')
     return { cols: pick(keys), rows: rows.map((r) => ({ ...r, main: mainName(r) })) }
   }
+
+
 
   // merge: корень цепочки (на случай цепочек/циклов из разных устройств)
   const rootOf = (r) => {
@@ -449,15 +448,16 @@ export function buildExport(rows, keys, opts) {
     groups.get(root.entryId).push(r)
   }
 
+  const sum = mode === 'merge' ? sumKeys : []
   const out = rows
-    .filter((r) => rootOf(r) === r) // твины, чья основа не в списке, остаются отдельными строками
+    .filter((r) => rootOf(r) === r)
     .map((m) => {
       const ts = groups.get(m.entryId) ?? []
       const row = { ...m, twinCount: ts.length ? `+${ts.length}` : '', twinNames: ts.map((t) => t.name).join(sep) }
-      if (ts.length) for (const k of sumKeys) row[k] = [m, ...ts].reduce((s, r) => s + (Number(r[k]) || 0), 0)
+      if (ts.length) for (const k of sum) row[k] = [m, ...ts].reduce((s, r) => s + (Number(r[k]) || 0), 0)
       return row
     })
-  if (sumKeys.includes('contribution')) out.sort((a, b) => (Number(b.contribution) || 0) - (Number(a.contribution) || 0))
+  if (sum.includes('contribution')) out.sort((a, b) => (Number(b.contribution) || 0) - (Number(a.contribution) || 0))
 
   const cols = pick(keys).filter((c) => c.key !== 'main')
   cols.push({ key: 'twinCount', title: 'Твинов' })
