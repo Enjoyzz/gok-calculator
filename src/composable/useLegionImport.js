@@ -234,7 +234,7 @@ export function parseAmount(text) {
   return Math.round(parseFloat(m[1].replace(',', '.')) * (MULT[(m[2] || '').toUpperCase()] ?? 1))
 }
 
-export async function parseLegionPage(file, {firstPage = false} = {}) {
+export async function parseLegionPage(file, { firstPage = false, onProgress = () => {} } = {}) {
   const bmp = await createImageBitmap(file)
   const s = bmp.width / REF_W
 
@@ -245,12 +245,20 @@ export async function parseLegionPage(file, {firstPage = false} = {}) {
   fctx.drawImage(bmp, 0, 0)
   const img = fctx.getImageData(0, 0, full.width, full.height)
 
+  const tops = findCardTops(img, s)
+  const STEPS = 4 + STATS.length // метка, ник, взнос, место + значения
+  const total = Math.max(1, tops.length * STEPS)
+  let done = 0
+  const tick = () => onProgress(++done / total)
+
   const rows = []
-  for (const [idx, topPx] of findCardTops(img, s).entries()) {
+  for (const [idx, topPx] of tops.entries()) {
     const top = topPx / s
     const r = (x, y, w, h) => [x, top + y, w, h]
 
     const tag = await read(crop(bmp, s, r(150, 5, 190, 52)), 'EUR-S0123456789')
+    tick()
+
     const tm = /([A-Z]{3})?\W*S?(\d{3})/.exec(tag)
 
     const server = tm ? `${tm[1] ?? 'EUR'}-S${tm[2]}` : ''
@@ -268,10 +276,12 @@ export async function parseLegionPage(file, {firstPage = false} = {}) {
       if (mixedScript(nameRaw)) nameRaw = await read(nameCanvas, '', '7', 'eng')
       name = cleanName(nameRaw) || nameRaw.trim()
     }
+    tick()
 
     const ie = iconEnd(img, s, top)
     const cx = ie != null ? ie + 6 : 890
     const contributionRaw = await read(crop(bmp, s, r(cx, 5, 1030 - cx, 52)), '0123456789,.KMКМ')
+    tick()
 
     const rankRaw = await read(crop(bmp, s, r(55, 5, 95, 52)), '0123456789')
 
@@ -289,6 +299,7 @@ export async function parseLegionPage(file, {firstPage = false} = {}) {
     }
     for (const st of STATS) {
       row[st.key] = await readVote(bmp, s, r(st.x + 58, st.y - 26, 120, 52), '0123456789:')
+      tick()
     }
     rows.push(row)
   }

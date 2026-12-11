@@ -61,9 +61,12 @@ async function onFiles(e) {
     rows.value = []
     const pages = []
     for (const [i, f] of files.entries()) {
-      pages.push(await parseLegionPage(f, {firstPage: i === 0}))
-      progress.value = ((i + 1) / files.length) * 100
+      pages.push(await parseLegionPage(f, {
+        firstPage: i === 0,
+        onProgress: (p) => { progress.value = ((i + p) / files.length) * 100 },
+      }))
     }
+    progress.value = 100
     rows.value = mergePages(pages)
   } finally {
     loading.value = false
@@ -134,7 +137,7 @@ async function loadSettings(e) {
         </v-btn>
       </div>
       <input ref="input" type="file" accept="image/*" multiple hidden @change="onFiles">
-      <v-progress-linear v-if="loading" :model-value="progress" class="mb-3"/>
+      <v-progress-linear v-if="loading" :indeterminate="progress === 0" :model-value="progress" class="mb-3"/>
 
       <v-data-table v-if="rows.length" :headers="headers" :items="rows" items-per-page="-1"
                     density="compact" hide-default-footer>
