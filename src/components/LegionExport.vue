@@ -1,0 +1,403 @@
+<!-- src/components/LegionExport.vue -->
+<script setup>
+import {computed, ref} from 'vue'
+import {useClipboard, useLocalStorage} from '@vueuse/core'
+import {
+  COLUMNS,
+  exportSettings,
+  importSettings,
+  mergePages,
+  nameMemory,
+  parseLegionPage,
+  rememberName,
+  toCsv,
+  toTsv
+} from '@/composable/useLegionImport.js'
+import {driveEnabled, driveRead, driveWrite, preloadGsi} from '@/composable/useGoogleDrive.js'
+import iMdiCheck from '~icons/mdi/check-circle-outline'
+import iMdiCheckboxBlank from '~icons/mdi/checkbox-blank-outline'
+import iMdiCheckboxMarked from '~icons/mdi/checkbox-marked'
+import iMdiMenuDown from '~icons/mdi/menu-down'
+import iMdiFileScv from '~icons/mdi/file-delimited'
+import iMdiContentCopy from '~icons/mdi/content-copy'
+import iMdiContentSave from '~icons/mdi/content-save'
+import iMdiClose from '~icons/mdi/close'
+import iMdiInformation from '~icons/mdi/information'
+import iMdiUpload from '~icons/mdi/upload'
+import iMdiDownload from '~icons/mdi/download'
+import iMdiGoogleDrive from '~icons/mdi/google-drive'
+
+const plainCols = COLUMNS.filter((c) => !['name', 'twin'].includes(c.key))
+const {copy, copied} = useClipboard()
+
+const syncing = ref(false)
+const driveUsed = useLocalStorage('legion-drive-used', false)
+
+const input = ref(null)
+const loading = ref(false)
+const progress = ref(0)
+const rows = ref([])
+
+const includeTwins = ref(false)
+const exportRows = computed(() => (includeTwins.value ? rows.value : rows.value.filter((r) => !r.twin)))
+const twinCount = computed(() => rows.value.filter((r) => r.twin).length)
+
+const headers = COLUMNS.map((c) => ({
+  title: c.title,
+  key: c.key,
+  sortable: false,
+  export: c.export,
+  readonly: c.readonly
+}))
+
+const selected = reactive(
+  Object.fromEntries(headers.map((c) => [c.key, !!c.export]))
+)
+
+const selectedColumns = computed(() =>
+  headers.filter((c) => selected[c.key]).map((c) => c.key)
+)
+
+const widths = {name: 220, server: 110, contribution: 110}
+
+const gaps = computed(() => {
+  if (!rows.value.length) return []
+  const have = new Set(rows.value.map((r) => r.rank))
+  const max = rows.value.at(-1).rank
+  return Array.from({length: max}, (_, i) => i + 1).filter((n) => !have.has(n))
+})
+
+const settingsInput = ref(null)
+const snack = ref({show: false, text: ''})
+
+async function onFiles(e) {
+  // порядок как выбрали: сверху вниз по списку
+  const files = [...e.target.files]
+  e.target.value = ''
+  if (!files.length) return
+
+  loading.value = true
+  progress.value = 0
+  try {
+    rows.value = []
+    const pages = []
+    for (const [i, f] of files.entries()) {
+      pages.push(await parseLegionPage(f, {
+        firstPage: i === 0,
+        onProgress: (p) => {
+          progress.value = ((i + p) / files.length) * 100
+        }
+      }))
+    }
+    progress.value = 100
+    rows.value = mergePages(pages)
+  } finally {
+    loading.value = false
+  }
+}
+
+function download() {
+  console.log('selectedColumns', selectedColumns.value)
+  const url = URL.createObjectURL(
+    new Blob([toCsv(exportRows.value, selectedColumns.value)], {type: 'text/csv;charset=utf-8'})
+  )
+  const a = Object.assign(document.createElement('a'), {href: url, download: 'legion.csv'})
+  a.click()
+  URL.revokeObjectURL(url)
+}
+
+function saveSettings() {
+  const url = URL.createObjectURL(
+    new Blob([exportSettings({columns: selectedColumns.value})], {type: 'application/json'})
+  )
+  Object.assign(document.createElement('a'), {href: url, download: 'legion-settings.json'}).click()
+  URL.revokeObjectURL(url)
+}
+
+async function loadSettings(e) {
+  const file = e.target.files?.[0]
+  e.target.value = ''
+  if (!file) return
+  try {
+    const {added, updated, columns} = importSettings(await file.text())
+    if (columns) for (const c of headers) if (!c.readonly) selected[c.key] = columns.includes(c.key)
+    snack.value = {show: true, text: `Ников добавлено: ${added}, обновлено: ${updated}`}
+  } catch {
+    snack.value = {show: true, text: 'Неверный файл настроек'}
+  }
+}
+
+async function syncDrive() {
+  syncing.value = true
+  try {
+    let text = 'Синхронизировано'
+    const remote = await driveRead()
+    if (remote) {
+      const {added, updated, columns} = importSettings(remote)
+      if (columns) for (const c of headers) if (!c.readonly) selected[c.key] = columns.includes(c.key)
+      text = `С Диска: добавлено ${added}, обновлено ${updated}`
+    }
+    await driveWrite(exportSettings({columns: selectedColumns.value}))
+    snack.value = {show: true, text}
+    driveUsed.value = true
+  } catch (e) {
+    console.error(e)
+    snack.value = {show: true, text: 'Не удалось синхронизировать с Google Диском'}
+  } finally {
+    syncing.value = false
+  }
+}
+
+watch(includeTwins, (value) => {
+  selected.twin = value
+}, {immediate: true})
+
+watch(() => selected.twin, (value) => {
+  includeTwins.value = value
+}, {immediate: true})
+
+onMounted(() => {
+  if (driveEnabled && driveUsed.value) preloadGsi()
+})
+</script>
+
+<template>
+  <v-card variant="text">
+    <v-alert
+      v-if="gaps.length"
+      type="warning"
+      variant="tonal"
+      density="compact"
+      class="mb-3"
+      :icon="iMdiInformation"
+      :close-icon="iMdiClose"
+    >
+      Нет мест: {{ gaps.slice(0, 15).join(', ') }}
+      <template v-if="gaps.length > 15">… (всего {{ gaps.length }})</template>
+      .
+      Не хватает скриншотов или не прочиталось место.
+    </v-alert>
+
+    <input ref="settingsInput" type="file" accept="application/json,.json" hidden @change="loadSettings">
+    <input ref="input" type="file" accept="image/*" multiple hidden @change="onFiles">
+
+    <v-snackbar v-model="snack.show" timeout="4000">{{ snack.text }}</v-snackbar>
+
+    <v-card-text>
+      <div class="d-flex flex-wrap align-center ga-3 mb-3">
+
+        <v-btn variant="tonal" :loading="loading" @click="input.click()">
+          Загрузить скриншоты
+        </v-btn>
+
+        <v-spacer/>
+
+        <v-btn
+          :icon="iMdiContentSave"
+          :disabled="!rows.length"
+          variant="text"
+          title="Запомнить все ники"
+          @click="rows.forEach((r) => rememberName(r, true))"
+        />
+
+        <v-menu
+          :close-on-content-click="false"
+          max-width="300"
+        >
+          <template v-slot:activator="{ props }">
+            <v-btn
+              v-bind="props"
+              variant="text"
+              :append-icon="iMdiMenuDown"
+            >
+              Настройки
+            </v-btn>
+          </template>
+
+          <v-list prepend-gap="10">
+            <v-list-item
+              :prepend-icon="iMdiDownload"
+              @click="saveSettings"
+              title="Сохранить настройки"
+            >
+              <template #title>
+                    <span class="text-wrap">
+                      Сохранить настройки
+                    </span>
+              </template>
+            </v-list-item>
+
+            <v-list-item
+              :prepend-icon="iMdiUpload"
+              @click="settingsInput.click()"
+            >
+              <template #title>
+                    <span class="text-wrap">
+                      Загрузить настройки
+                    </span>
+              </template>
+            </v-list-item>
+
+            <v-list-item
+              v-if="driveEnabled"
+              @click="syncDrive"
+            >
+              <template #prepend>
+                <v-progress-circular
+                  v-if="syncing"
+                  indeterminate
+                  width="2"
+                  size="24"
+                />
+                <v-icon v-else :icon="iMdiGoogleDrive"/>
+              </template>
+              <template #title>
+                <div class="text-wrap">
+                  Синхронизация с GoogleDrive
+                </div>
+                <div class="text-wrap text-body-small text-medium-emphasis">
+                  Запомненные ники хранятся в скрытой папке вашего Google Диска, доступной только этому приложению.
+                </div>
+              </template>
+            </v-list-item>
+          </v-list>
+
+        </v-menu>
+        <v-menu
+          :close-on-content-click="false"
+          variant="text"
+        >
+          <template v-slot:activator="{ props }">
+            <v-btn
+              v-bind="props"
+              variant="text"
+              :append-icon="iMdiMenuDown"
+            >
+              Экспорт
+            </v-btn>
+          </template>
+
+          <v-sheet>
+            <v-card-text>
+              <v-switch
+                v-model="includeTwins"
+                color="primary"
+                density="compact"
+                hide-details
+                :label="`Включать твинов (${twinCount})`"
+              />
+            </v-card-text>
+            <v-list prepend-gap="10">
+              <v-list-item
+                :disabled="!rows.length"
+                :prepend-icon="iMdiFileScv"
+                @click="download" title="CSV"
+              />
+              <v-list-item
+                :disabled="!rows.length"
+                :prepend-icon="iMdiContentCopy"
+                @click="copy(toTsv(exportRows, selectedColumns))"
+              >
+                <template #title>
+                  {{ copied ? 'Скопировано' : 'Копировать' }}
+                </template>
+              </v-list-item>
+            </v-list>
+          </v-sheet>
+        </v-menu>
+      </div>
+
+      <div class="text-caption text-medium-emphasis mt-2">Запомнено ников: {{ nameMemory.length }}</div>
+
+      <v-progress-linear
+        v-if="loading"
+        color="black"
+        :indeterminate="progress === 0"
+        height="20"
+        :model-value="progress"
+        class="mb-3"
+      >
+        <span
+          v-if="progress > 0"
+          class="text-body-small"
+          :class="{'text-white': progress > 50}"
+        >
+          {{ progress.toFixed() }}%
+        </span>
+      </v-progress-linear>
+
+      <v-data-table
+        v-if="rows.length > 0"
+        :headers="headers"
+        :items="rows"
+        items-per-page="-1"
+        density="compact"
+        striped="odd"
+        fixed-header
+        hide-default-footer
+      >
+        <template
+          v-for="c in plainCols"
+          :key="c.key"
+          #[`item.${c.key}`]="{ item }"
+        >
+          <v-text-field
+            v-model="item[c.key]"
+            variant="plain"
+            density="compact"
+            hide-details
+            :style="{minWidth: (widths[c.key] ?? 100) + 'px'}"
+          />
+        </template>
+
+        <template #item.twin="{ item }">
+          <div style="min-width: 100px">
+            <v-checkbox-btn
+              :model-value="item.twin"
+              density="compact"
+              :true-icon="iMdiCheckboxMarked"
+              :false-icon="iMdiCheckboxBlank"
+              @update:model-value="(v) => { item.twin = v; rememberName(item) }"
+            />
+          </div>
+        </template>
+
+        <template #item.name="{ item }">
+          <div style="min-width: 260px">
+            <img v-if="item.nameImg" :src="item.nameImg" style="display: block; max-width: 100%" alt="">
+            <v-text-field
+              v-model="item.name"
+              variant="plain"
+              density="compact"
+              hide-details
+              :append-inner-icon="item.known ? iMdiCheck : undefined"
+              @update:focused="(f) => !f && rememberName(item)"
+            />
+          </div>
+        </template>
+
+        <template #headers="{ columns }">
+          <tr>
+            <template v-for="column in columns" :key="column.key">
+              <th>
+                <v-checkbox
+                  :model-value="selected[column.key] ?? false"
+                  :disabled="column.readonly"
+                  density="compact"
+                  hide-details
+                  :true-icon="iMdiCheckboxMarked"
+                  :false-icon="iMdiCheckboxBlank"
+                  @update:model-value="(v) => (selected[column.key] = v)"
+                >
+                  <template #label>
+                    <div class="ps-3 text-body-small">{{ column.title }}</div>
+                  </template>
+                </v-checkbox>
+              </th>
+            </template>
+          </tr>
+        </template>
+      </v-data-table>
+    </v-card-text>
+  </v-card>
+</template>
