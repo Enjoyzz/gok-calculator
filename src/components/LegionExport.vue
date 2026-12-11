@@ -20,7 +20,7 @@ import iMdiUpload from '~icons/mdi/upload'
 import iMdiDownload from '~icons/mdi/download'
 import iMdiGoogleDrive from '~icons/mdi/google-drive'
 
-const plainCols = COLUMNS.filter((c) => !['name', 'main'].includes(c.key))
+const plainCols = COLUMNS.filter((c) => !['name', 'main', 'status'].includes(c.key))
 const {copy, copied} = useClipboard()
 
 const syncing = ref(false)
@@ -171,6 +171,11 @@ async function syncDrive() {
   } finally {
     syncing.value = false
   }
+}
+
+const rowProps = ({ item }) => {
+  if (!item.known) return { style: 'background: rgba(var(--v-theme-warning), 0.15)' } // новый, не из памяти
+  if (item.mainId) return { style: 'background: rgba(var(--v-theme-primary), 0.1)' }  // твин
 }
 
 onMounted(() => {
@@ -386,7 +391,7 @@ onMounted(() => {
         v-if="rows.length > 0"
         :headers="headers"
         :items="tableRows"
-        :row-props="({ item }) => ({ style: item.known ? undefined : 'background: rgba(var(--v-theme-warning), 0.15)' })"
+        :row-props="rowProps"
         items-per-page="-1"
         density="compact"
         striped="odd"
@@ -422,9 +427,17 @@ onMounted(() => {
           </v-autocomplete>
         </template>
 
+        <template #item.status="{ item }">
+          <div style="min-width: 40px">
+            <div class="d-flex ga-1 mb-1">
+              <v-chip v-if="!item.known" size="x-small" color="warning" variant="flat">новый</v-chip>
+              <v-chip v-if="item.mainId" size="x-small" color="primary" variant="tonal">твин</v-chip>
+            </div>
+          </div>
+        </template>
+
         <template #item.name="{ item }">
           <div style="min-width: 260px">
-            <v-chip v-if="!item.known" size="x-small" color="warning" variant="flat" class="mb-1">новый</v-chip>
             <img v-if="item.nameImg" :src="item.nameImg" style="display: block; max-width: 100%" alt="">
             <v-text-field
               v-model="item.name"
@@ -442,6 +455,7 @@ onMounted(() => {
             <template v-for="column in columns" :key="column.key">
               <th>
                 <v-checkbox
+                  v-if="column.key !== 'status'"
                   :model-value="selected[column.key] ?? false"
                   :disabled="column.readonly"
                   density="compact"

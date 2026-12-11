@@ -151,6 +151,7 @@ export function rememberName(row, force = false) {
 
 // ===== Колонки и статистика =====
 export const COLUMNS = [
+  {key: 'status', title: '', export: false, readonly: true},
   {key: 'server', title: 'Сервер', export: false, readonly: false},
   {key: 'name', title: 'Игрок', export: true, readonly: true},
   {key: 'main', title: 'Основной ник', export: false, readonly: false},
