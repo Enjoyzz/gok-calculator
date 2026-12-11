@@ -71,14 +71,18 @@ function findName(server, sig) {
 
 export function rememberName(row, force = false) {
   const name = row.name?.trim()
-  if (!row.sig || !name || (!force && name === row.nameInit)) return
+  const twin = !!row.twin
+  if (!row.sig || !name) return
+  if (!force && name === row.nameInit && twin === !!row.twinInit) return // ничего не менялось
+
   const sig = fromB64(row.sig)
-  const entry = { server: row.server, sig: row.sig, name, t: Date.now() }
+  const entry = { server: row.server, sig: row.sig, name, twin, t: Date.now() }
   const i = nameMemory.value.findIndex((e) => e.server === row.server && sigDist(sig, fromB64(e.sig)) < NAME_MAX)
   if (i >= 0) nameMemory.value[i] = entry
   else nameMemory.value.push(entry)
   row.known = true
   row.nameInit = name
+  row.twinInit = twin
 }
 
 // оригинальный (цветной) кроп для показа
@@ -96,6 +100,7 @@ const HEADER_H = 62
 
 export const COLUMNS = [
   {key: 'server', title: 'Сервер', export: false, readonly: false},
+  { key: 'twin', title: 'Твин', export: false, readonly: false },
   {key: 'name', title: 'Игрок', export: true, readonly: true},
   {key: 'contribution', title: 'Взнос', export: true, readonly: true},
   // TODO: переименуйте по смыслу иконок
@@ -312,6 +317,8 @@ export async function parseLegionPage(file, { firstPage = false, onProgress = ()
       server,
       name,
       nameInit: name,
+      twin: !!hit?.twin,
+      twinInit: !!hit?.twin,
       known: !!hit,
       sig: toB64(sig),
       nameImg: thumb(bmp, s, nameCrop),
@@ -349,7 +356,7 @@ const matrix = function (rows, columns = []) {
   })
   return [
     filteredColumns.map((c) => c.title),
-    ...rows.map((r) => filteredColumns.map((c) => r[c.key]))
+    ...rows.map((r) => filteredColumns.map((c) => (c.key === 'twin' ? (r.twin ? 'да' : '') : r[c.key])))
   ];
 }
 
@@ -371,7 +378,7 @@ export function importSettings(text) {
     try { sig = fromB64(e.sig) } catch { continue }
     if (sig.length !== SIG_W * SIG_H) continue
 
-    const entry = { server: e.server, sig: e.sig, name: String(e.name), t: Number(e.t) || 0 }
+    const entry = { server: e.server, sig: e.sig, name: String(e.name), twin: !!e.twin, t: Number(e.t) || 0 }
     const i = nameMemory.value.findIndex((x) => x.server === e.server && sigDist(sig, fromB64(x.sig)) < NAME_MAX)
     if (i < 0) { nameMemory.value.push(entry); added++ }
     else if (entry.t > (nameMemory.value[i].t ?? 0)) { nameMemory.value[i] = entry; updated++ }

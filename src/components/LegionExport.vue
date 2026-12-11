@@ -4,20 +4,21 @@ import {computed, ref} from 'vue'
 import {useClipboard, useLocalStorage} from '@vueuse/core'
 import {
   COLUMNS,
+  exportSettings,
+  importSettings,
   mergePages,
   nameMemory,
   parseLegionPage,
   rememberName,
   toCsv,
-  toTsv,
-  exportSettings, importSettings
+  toTsv
 } from '@/composable/useLegionImport.js'
-import { driveEnabled, driveRead, driveWrite, preloadGsi } from '@/composable/useGoogleDrive.js'
+import {driveEnabled, driveRead, driveWrite, preloadGsi} from '@/composable/useGoogleDrive.js'
 import iMdiCheck from '~icons/mdi/check-circle-outline'
 import iMdiCheckboxBlank from '~icons/mdi/checkbox-blank-outline'
 import iMdiCheckboxMarked from '~icons/mdi/checkbox-marked'
 
-const plainCols = COLUMNS.filter((c) => c.key !== 'name')
+const plainCols = COLUMNS.filter((c) => !['name', 'twin'].includes(c.key))
 const {copy, copied} = useClipboard()
 
 const syncing = ref(false)
@@ -28,6 +29,10 @@ const input = ref(null)
 const loading = ref(false)
 const progress = ref(0)
 const rows = ref([])
+
+const includeTwins = ref(true)
+const exportRows = computed(() => (includeTwins.value ? rows.value : rows.value.filter((r) => !r.twin)))
+const twinCount = computed(() => rows.value.filter((r) => r.twin).length)
 
 const headers = COLUMNS.map((c) => ({
   title: c.title,
@@ -68,7 +73,9 @@ async function onFiles(e) {
     for (const [i, f] of files.entries()) {
       pages.push(await parseLegionPage(f, {
         firstPage: i === 0,
-        onProgress: (p) => { progress.value = ((i + p) / files.length) * 100 },
+        onProgress: (p) => {
+          progress.value = ((i + p) / files.length) * 100
+        },
       }))
     }
     progress.value = 100
@@ -80,20 +87,20 @@ async function onFiles(e) {
 
 function download() {
   console.log('selectedColumns', selectedColumns.value)
-  const url = URL.createObjectURL(new Blob([toCsv(rows.value, selectedColumns.value)], {type: 'text/csv;charset=utf-8'}))
+  const url = URL.createObjectURL(new Blob([toCsv(exportRows.value, selectedColumns.value)], {type: 'text/csv;charset=utf-8'}))
   const a = Object.assign(document.createElement('a'), {href: url, download: `legion.csv`})
   a.click()
   URL.revokeObjectURL(url)
 }
 
 const settingsInput = ref(null)
-const snack = ref({ show: false, text: '' })
+const snack = ref({show: false, text: ''})
 
 function saveSettings() {
   const url = URL.createObjectURL(
-    new Blob([exportSettings({ columns: selectedColumns.value })], { type: 'application/json' }),
+    new Blob([exportSettings({columns: selectedColumns.value})], {type: 'application/json'}),
   )
-  Object.assign(document.createElement('a'), { href: url, download: 'legion-settings.json' }).click()
+  Object.assign(document.createElement('a'), {href: url, download: 'legion-settings.json'}).click()
   URL.revokeObjectURL(url)
 }
 
@@ -102,11 +109,11 @@ async function loadSettings(e) {
   e.target.value = ''
   if (!file) return
   try {
-    const { added, updated, columns } = importSettings(await file.text())
+    const {added, updated, columns} = importSettings(await file.text())
     if (columns) for (const c of headers) if (!c.readonly) selected[c.key] = columns.includes(c.key)
-    snack.value = { show: true, text: `Ников добавлено: ${added}, обновлено: ${updated}` }
+    snack.value = {show: true, text: `Ников добавлено: ${added}, обновлено: ${updated}`}
   } catch {
-    snack.value = { show: true, text: 'Неверный файл настроек' }
+    snack.value = {show: true, text: 'Неверный файл настроек'}
   }
 }
 
@@ -116,22 +123,24 @@ async function syncDrive() {
     let text = 'Синхронизировано'
     const remote = await driveRead()
     if (remote) {
-      const { added, updated, columns } = importSettings(remote)
+      const {added, updated, columns} = importSettings(remote)
       if (columns) for (const c of headers) if (!c.readonly) selected[c.key] = columns.includes(c.key)
       text = `С Диска: добавлено ${added}, обновлено ${updated}`
     }
-    await driveWrite(exportSettings({ columns: selectedColumns.value }))
-    snack.value = { show: true, text }
+    await driveWrite(exportSettings({columns: selectedColumns.value}))
+    snack.value = {show: true, text}
     driveUsed.value = true
   } catch (e) {
     console.error(e)
-    snack.value = { show: true, text: 'Не удалось синхронизировать с Google Диском' }
+    snack.value = {show: true, text: 'Не удалось синхронизировать с Google Диском'}
   } finally {
     syncing.value = false
   }
 }
 
-onMounted(() => { if (driveEnabled && driveUsed.value) preloadGsi() })
+onMounted(() => {
+  if (driveEnabled && driveUsed.value) preloadGsi()
+})
 
 </script>
 
@@ -168,8 +177,15 @@ onMounted(() => { if (driveEnabled && driveUsed.value) preloadGsi() })
         <v-btn :disabled="!rows.length" variant="text" @click="rows.forEach((r) => rememberName(r, true))">
           Запомнить все ники
         </v-btn>
+        <v-switch
+          v-model="includeTwins"
+          color="primary"
+          density="compact"
+          hide-details
+          :label="`Включать твинов (${twinCount})`"
+        />
         <v-btn :disabled="!rows.length" variant="tonal" @click="download">CSV</v-btn>
-        <v-btn :disabled="!rows.length" variant="text" @click="copy(toTsv(rows, selectedColumns))">
+        <v-btn :disabled="!rows.length" variant="text" @click="copy(toTsv(exportRows, selectedColumns))">
           {{ copied ? 'Скопировано' : 'Копировать для Sheets' }}
         </v-btn>
       </div>
@@ -182,7 +198,15 @@ onMounted(() => { if (driveEnabled && driveUsed.value) preloadGsi() })
           <v-text-field v-model="item[c.key]" variant="plain" density="compact" hide-details
                         :style="{ minWidth: (widths[c.key] ?? 60) + 'px' }"/>
         </template>
-
+        <template #item.twin="{ item }">
+          <v-checkbox-btn
+            :model-value="item.twin"
+            density="compact"
+            :true-icon="iMdiCheckboxMarked"
+            :false-icon="iMdiCheckboxBlank"
+            @update:model-value="(v) => { item.twin = v; rememberName(item) }"
+          />
+        </template>
         <template v-slot:headers="{ columns }">
           <tr>
             <template v-for="column in columns" :key="column.key">
