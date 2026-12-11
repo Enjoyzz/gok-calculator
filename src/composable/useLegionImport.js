@@ -73,7 +73,7 @@ export function rememberName(row, force = false) {
   const name = row.name?.trim()
   if (!row.sig || !name || (!force && name === row.nameInit)) return
   const sig = fromB64(row.sig)
-  const entry = {server: row.server, sig: row.sig, name}
+  const entry = { server: row.server, sig: row.sig, name, t: Date.now() }
   const i = nameMemory.value.findIndex((e) => e.server === row.server && sigDist(sig, fromB64(e.sig)) < NAME_MAX)
   if (i >= 0) nameMemory.value[i] = entry
   else nameMemory.value.push(entry)
@@ -371,10 +371,10 @@ export function importSettings(text) {
     try { sig = fromB64(e.sig) } catch { continue }
     if (sig.length !== SIG_W * SIG_H) continue
 
-    const entry = { server: e.server, sig: e.sig, name: String(e.name) }
+    const entry = { server: e.server, sig: e.sig, name: String(e.name), t: Number(e.t) || 0 }
     const i = nameMemory.value.findIndex((x) => x.server === e.server && sigDist(sig, fromB64(x.sig)) < NAME_MAX)
-    if (i >= 0) { nameMemory.value[i] = entry; updated++ }
-    else { nameMemory.value.push(entry); added++ }
+    if (i < 0) { nameMemory.value.push(entry); added++ }
+    else if (entry.t > (nameMemory.value[i].t ?? 0)) { nameMemory.value[i] = entry; updated++ }
   }
   return { added, updated, columns: Array.isArray(data.columns) ? data.columns : null }
 }

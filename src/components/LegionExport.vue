@@ -1,7 +1,7 @@
 <!-- src/components/LegionExport.vue -->
 <script setup>
 import {computed, ref} from 'vue'
-import {useClipboard} from '@vueuse/core'
+import {useClipboard, useLocalStorage} from '@vueuse/core'
 import {
   COLUMNS,
   mergePages,
@@ -12,12 +12,17 @@ import {
   toTsv,
   exportSettings, importSettings
 } from '@/composable/useLegionImport.js'
+import { driveEnabled, driveRead, driveWrite, preloadGsi } from '@/composable/useGoogleDrive.js'
 import iMdiCheck from '~icons/mdi/check-circle-outline'
 import iMdiCheckboxBlank from '~icons/mdi/checkbox-blank-outline'
 import iMdiCheckboxMarked from '~icons/mdi/checkbox-marked'
 
 const plainCols = COLUMNS.filter((c) => c.key !== 'name')
 const {copy, copied} = useClipboard()
+
+const syncing = ref(false)
+const driveUsed = useLocalStorage('legion-drive-used', false)
+
 
 const input = ref(null)
 const loading = ref(false)
@@ -104,6 +109,30 @@ async function loadSettings(e) {
     snack.value = { show: true, text: 'Неверный файл настроек' }
   }
 }
+
+async function syncDrive() {
+  syncing.value = true
+  try {
+    let text = 'Синхронизировано'
+    const remote = await driveRead()
+    if (remote) {
+      const { added, updated, columns } = importSettings(remote)
+      if (columns) for (const c of headers) if (!c.readonly) selected[c.key] = columns.includes(c.key)
+      text = `С Диска: добавлено ${added}, обновлено ${updated}`
+    }
+    await driveWrite(exportSettings({ columns: selectedColumns.value }))
+    snack.value = { show: true, text }
+    driveUsed.value = true
+  } catch (e) {
+    console.error(e)
+    snack.value = { show: true, text: 'Не удалось синхронизировать с Google Диском' }
+  } finally {
+    syncing.value = false
+  }
+}
+
+onMounted(() => { if (driveEnabled && driveUsed.value) preloadGsi() })
+
 </script>
 
 <template>
@@ -127,6 +156,14 @@ async function loadSettings(e) {
         <v-btn variant="text" @click="saveSettings">Сохранить настройки</v-btn>
         <v-btn variant="text" @click="settingsInput.click()">Загрузить настройки</v-btn>
         <input ref="settingsInput" type="file" accept="application/json,.json" hidden @change="loadSettings">
+        <div v-if="driveEnabled">
+          <v-btn variant="tonal" :loading="syncing" @click="syncDrive">
+            Синхронизировать с Google Диском
+          </v-btn>
+          <div class="text-caption text-medium-emphasis">
+            Запомненные ники хранятся в скрытой папке вашего Google Диска, доступной только этому приложению.
+          </div>
+        </div>
         <v-snackbar v-model="snack.show" timeout="4000">{{ snack.text }}</v-snackbar>
         <v-btn :disabled="!rows.length" variant="text" @click="rows.forEach((r) => rememberName(r, true))">
           Запомнить все ники
