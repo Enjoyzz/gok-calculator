@@ -1,4 +1,5 @@
 import {useLocalStorage} from '@vueuse/core'
+import { watch } from 'vue'
 
 // ===== Константы =====
 const SIG_W = 128, SIG_H = 16
@@ -16,10 +17,54 @@ const JUNK = /[^\p{L}\d\s_.\-()]/u
 
 const MULT = {K: 1e3, К: 1e3, M: 1e6, М: 1e6, T: 1e12, Т: 1e12}
 
+const newId = () =>
+  globalThis.crypto?.randomUUID?.() ?? Math.random().toString(36).slice(2) + Date.now().toString(36)
+
 // ===== Память ников =====
 // [{ server, sig (base64), name }]
 export const nameMemory = useLocalStorage('legion-names-v1', [])
-nameMemory.value = nameMemory.value.filter((e) => e.sig && atob(e.sig).length === SIG_W * SIG_H)
+nameMemory.value = nameMemory.value
+  .filter((e) => e.sig && atob(e.sig).length === SIG_W * SIG_H)
+  .map(({ twin, ...e }) => ({ ...e, id: e.id ?? newId(), mainId: e.mainId ?? null })) // старый флаг twin отбрасывается
+
+export const memoryName = (id) => nameMemory.value.find((e) => e.id === id)?.name
+
+export const exportOpts = useLocalStorage(
+  'legion-export-v1',
+  { mode: 'split', sumKeys: ['contribution'], sep: ', ', listNames: false, copyHeader: true, t: 0 },
+  { mergeDefaults: true },
+)
+
+let applying = false
+
+watch(
+  () => JSON.stringify([
+    exportOpts.value.mode, exportOpts.value.sumKeys, exportOpts.value.sep,
+    exportOpts.value.listNames, exportOpts.value.copyHeader,
+  ]),
+  () => { if (!applying) exportOpts.value.t = Date.now() },
+  { flush: 'sync' },
+)
+
+const MODES = ['split', 'skip', 'merge']
+
+// применяется, только если настройки из файла новее локальных
+export function applyExportOpts(o) {
+  if (!o || typeof o !== 'object' || !(Number(o.t) > (exportOpts.value.t ?? 0))) return false
+  applying = true
+  try {
+    const sumable = COLUMNS.filter((c) => c.sum).map((c) => c.key)
+    if (MODES.includes(o.mode)) exportOpts.value.mode = o.mode
+    if (Array.isArray(o.sumKeys)) exportOpts.value.sumKeys = o.sumKeys.filter((k) => sumable.includes(k))
+    if (typeof o.sep === 'string' && o.sep.length <= 3) exportOpts.value.sep = o.sep
+    if (typeof o.listNames === 'boolean') exportOpts.value.listNames = o.listNames
+    if (typeof o.copyHeader === 'boolean') exportOpts.value.copyHeader = o.copyHeader
+    exportOpts.value.t = Number(o.t)
+  } finally {
+    applying = false
+  }
+  return true
+}
 
 // ===== Подписи и сопоставление ников =====
 function signature(canvas) {
@@ -85,34 +130,38 @@ function findName(server, sig) {
 
 export function rememberName(row, force = false) {
   const name = row.name?.trim()
-  const twin = !!row.twin
   if (!row.sig || !name) return
-  if (!force && name === row.nameInit && twin === !!row.twinInit) return // ничего не менялось
+  const main = row.mainId ?? null
+  if (!force && name === row.nameInit && main === (row.mainInit ?? null)) return // ничего не менялось
 
   const sig = fromB64(row.sig)
-  const entry = {server: row.server, sig: row.sig, name, twin, t: Date.now()}
-  const i = nameMemory.value.findIndex((e) => e.server === row.server && sigDist(sig, fromB64(e.sig)) < NAME_MAX)
-  if (i >= 0) nameMemory.value[i] = entry
-  else nameMemory.value.push(entry)
+  const list = nameMemory.value
+  let i = list.findIndex((e) => e.id === row.entryId)
+  if (i < 0) i = list.findIndex((e) => e.server === row.server && sigDist(sig, fromB64(e.sig)) < NAME_MAX)
+
+  const entry = { id: i >= 0 ? list[i].id : row.entryId, server: row.server, sig: row.sig, name, mainId: main, t: Date.now() }
+  if (i >= 0) list[i] = entry
+  else list.push(entry)
+
+  row.entryId = entry.id
   row.known = true
   row.nameInit = name
-  row.twinInit = twin
+  row.mainInit = main
 }
 
 // ===== Колонки и статистика =====
 export const COLUMNS = [
+  {key: 'status', title: '', export: false, readonly: true},
   {key: 'server', title: 'Сервер', export: false, readonly: false},
-
   {key: 'name', title: 'Игрок', export: true, readonly: true},
-  {key: 'twin', title: 'Твин?', export: false, readonly: false},
-
-  {key: 'contribution', title: 'Взнос', export: true, readonly: true},
-  {key: 'helmet', title: 'Кол-во подборов', export: false, readonly: false},
-  {key: 'hammer', title: 'Кол-во взносов', export: false, readonly: false},
-  {key: 'spears', title: 'Атака питона', export: true, readonly: true},
+  {key: 'main', title: 'Основной ник', export: false, readonly: false},
+  {key: 'contribution', title: 'Взнос', export: true, readonly: true, sum: true},
+  {key: 'helmet', title: 'Кол-во подборов', export: false, readonly: false, sum: true},
+  {key: 'hammer', title: 'Кол-во взносов', export: false, readonly: false, sum: true},
+  {key: 'spears', title: 'Атака питона', export: true, readonly: true, sum: true},
   {key: 'quill', title: 'Сбор снарядов', export: false, readonly: false},
-  {key: 'scroll', title: 'Задания в хребте', export: false, readonly: false},
-  {key: 'handshake', title: 'Помощь легиону (Мораль)', export: true, readonly: false}
+  {key: 'scroll', title: 'Задания в хребте', export: false, readonly: false, sum: true},
+  {key: 'handshake', title: 'Помощь легиону (Мораль)', export: true, readonly: false, sum: true},
 ]
 
 // центр иконки в координатах скриншота шириной 1080, смещение от верха карточки
@@ -334,14 +383,17 @@ export async function parseLegionPage(file, {
       server,
       name,
       nameInit: name,
-      twin: !!hit?.twin,
-      twinInit: !!hit?.twin,
+      entryId: hit?.id ?? newId(),
+      mainId: hit?.mainId ?? null,
+      mainInit: hit?.mainId ?? null,
       known: !!hit,
+      fresh: !hit,
       sig: toB64(sig),
       nameImg: thumb(bmp, s, nameCrop),
       contribution: parseAmount(contributionRaw) ?? '',
-      contributionRaw
+      contributionRaw,
     }
+
     for (const st of STATS) {
       row[st.key] = await readVote(bmp, s, r(st.x + 58, st.y - 26, 120, 52), '0123456789:')
       tick()
@@ -370,16 +422,62 @@ const cell = (v) => {
   return /[;"\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s
 }
 
-const matrix = function (rows, columns = []) {
-  const filteredColumns = COLUMNS.filter((c) => (columns.length > 0 ? columns.includes(c.key) : true))
-  return [
-    filteredColumns.map((c) => c.title),
-    ...rows.map((r) => filteredColumns.map((c) => (c.key === 'twin' ? (r.twin ? 'да' : '') : r[c.key])))
-  ]
+
+const pick = (keys) => COLUMNS.filter((c) => keys.includes(c.key)).map(({ key, title }) => ({ key, title }))
+
+// mode: split — все строки + колонка «Основной ник»; skip — без твинов; merge — твины сворачиваются в основу
+export function buildExport(rows, keys, opts) {
+  const { mode, sumKeys = [], sep = ', ', listNames = false } = opts
+  const byId = new Map(rows.map((r) => [r.entryId, r]))
+
+  if (mode === 'split') {
+    const mainName = (r) => (r.mainId ? byId.get(r.mainId)?.name ?? memoryName(r.mainId) ?? '' : '')
+    return { cols: pick(keys), rows: rows.map((r) => ({ ...r, main: mainName(r) })) }
+  }
+
+
+
+  // merge: корень цепочки (на случай цепочек/циклов из разных устройств)
+  const rootOf = (r) => {
+    const seen = new Set()
+    let cur = r
+    while (cur.mainId && byId.has(cur.mainId) && !seen.has(cur.entryId)) {
+      seen.add(cur.entryId)
+      cur = byId.get(cur.mainId)
+    }
+    return cur
+  }
+  const groups = new Map()
+  for (const r of rows) {
+    const root = rootOf(r)
+    if (root === r) continue
+    if (!groups.has(root.entryId)) groups.set(root.entryId, [])
+    groups.get(root.entryId).push(r)
+  }
+
+  const sum = mode === 'merge' ? sumKeys : []
+  const out = rows
+    .filter((r) => rootOf(r) === r)
+    .map((m) => {
+      const ts = groups.get(m.entryId) ?? []
+      const row = { ...m, twinCount: ts.length ? `+${ts.length}` : '', twinNames: ts.map((t) => t.name).join(sep) }
+      if (ts.length) for (const k of sum) row[k] = [m, ...ts].reduce((s, r) => s + (Number(r[k]) || 0), 0)
+      return row
+    })
+  if (sum.includes('contribution')) out.sort((a, b) => (Number(b.contribution) || 0) - (Number(a.contribution) || 0))
+
+  const cols = pick(keys).filter((c) => c.key !== 'main')
+  cols.push({ key: 'twinCount', title: 'Твинов' })
+  if (listNames) cols.push({ key: 'twinNames', title: 'Твины' })
+  return { cols, rows: out }
 }
 
-export const toCsv = (rows, columns = []) => '\ufeff' + matrix(rows, columns).map((l) => l.map(cell).join(';')).join('\r\n')
-export const toTsv = (rows, columns = []) => matrix(rows, columns).map((l) => l.join('\t')).join('\n')
+const matrix = ({ cols, rows }) => [cols.map((c) => c.title), ...rows.map((r) => cols.map((c) => r[c.key]))]
+
+export const toCsv = (exp, { header = true } = {}) =>
+  '\ufeff' + matrix(exp).slice(header ? 0 : 1).map((l) => l.map(cell).join(';')).join('\r\n')
+export const toTsv = (exp, { header = true } = {}) =>
+  matrix(exp).slice(header ? 0 : 1).map((l) => l.join('\t')).join('\n')
 
 export const exportSettings = (extra = {}) =>
   JSON.stringify({v: 1, ...extra, names: nameMemory.value})
@@ -390,25 +488,34 @@ export function importSettings(text) {
   if (data?.v !== 1 || !Array.isArray(data.names)) throw new Error('bad format')
 
   let added = 0, updated = 0
+  const idMap = new Map() // id из файла -> локальный id
+  const touched = []
+
   for (const e of data.names) {
     if (!e?.server || !e?.name || typeof e.sig !== 'string') continue
     let sig
-    try {
-      sig = fromB64(e.sig)
-    } catch {
-      continue
-    }
+    try { sig = fromB64(e.sig) } catch { continue }
     if (sig.length !== SIG_W * SIG_H) continue
 
-    const entry = {server: e.server, sig: e.sig, name: String(e.name), twin: !!e.twin, t: Number(e.t) || 0}
-    const i = nameMemory.value.findIndex((x) => x.server === e.server && sigDist(sig, fromB64(x.sig)) < NAME_MAX)
+    const entry = {
+      id: e.id ?? newId(), server: e.server, sig: e.sig, name: String(e.name),
+      mainId: e.mainId ?? null, t: Number(e.t) || 0,
+    }
+    const list = nameMemory.value
+    const i = list.findIndex((x) => x.id === entry.id || (x.server === e.server && sigDist(sig, fromB64(x.sig)) < NAME_MAX))
+
     if (i < 0) {
-      nameMemory.value.push(entry)
-      added++
-    } else if (entry.t > (nameMemory.value[i].t ?? 0)) {
-      nameMemory.value[i] = entry
-      updated++
+      list.push(entry); idMap.set(entry.id, entry.id); touched.push(entry.id); added++
+    } else {
+      idMap.set(entry.id, list[i].id)
+      if (entry.t > (list[i].t ?? 0)) { list[i] = { ...entry, id: list[i].id }; touched.push(list[i].id); updated++ }
     }
   }
-  return {added, updated, columns: Array.isArray(data.columns) ? data.columns : null}
+
+  // ссылки на основу переводим в локальные id
+  for (const id of touched) {
+    const e = nameMemory.value.find((x) => x.id === id)
+    if (e?.mainId) e.mainId = idMap.get(e.mainId) ?? e.mainId
+  }
+  return { added, updated, columns: Array.isArray(data.columns) ? data.columns : null, export: data.export ?? null }
 }
