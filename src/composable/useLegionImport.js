@@ -1,10 +1,14 @@
 import {useLocalStorage} from '@vueuse/core'
 
-const SIG_W = 64, SIG_H = 8
-const NAME_MAX = 0.5 // относительное расстояние: те же ≈0.1–0.3, разные ≳0.8
+const SIG_W = 128, SIG_H = 16
+const SIG_RECT = [340, 8, 300, 46] // левая часть строки с ником (координаты 1080)
+const SHIFT = 2                     // допуск сдвига в колонках
+const NAME_MAX = 0.45               // подберите по console.debug
+const AMBIGUOUS_GAP = 0.1           // два разных имени ближе этого — не угадываем
 
 // [{ server, sig (base64), name }]
 export const nameMemory = useLocalStorage('legion-names-v1', [])
+nameMemory.value = nameMemory.value.filter((e) => e.sig && atob(e.sig).length === SIG_W * SIG_H)
 
 function signature(canvas) {
   const {width: W, height: H} = canvas
@@ -31,23 +35,38 @@ const toB64 = (u8) => btoa(String.fromCharCode(...u8))
 const fromB64 = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0))
 
 function sigDist(a, b) {
-  let diff = 0, ink = 0
-  for (let i = 0; i < a.length; i++) {
-    diff += Math.abs(a[i] - b[i])
-    ink += 255 - a[i] + (255 - b[i])
+  let best = Infinity
+  for (let sh = -SHIFT; sh <= SHIFT; sh++) {
+    let diff = 0, ink = 0
+    for (let y = 0; y < SIG_H; y++) {
+      for (let x = 0; x < SIG_W; x++) {
+        const xb = x + sh
+        const av = a[y * SIG_W + x]
+        const bv = xb < 0 || xb >= SIG_W ? 255 : b[y * SIG_W + xb]
+        diff += Math.abs(av - bv)
+        ink += 255 - av + (255 - bv)
+      }
+    }
+    best = Math.min(best, ink ? (2 * diff) / ink : 1)
   }
-  return ink ? (2 * diff) / ink : 1
+  return best
 }
 
 function findName(server, sig) {
   if (!server) return null
-  let best = null
+  const cands = []
   for (const e of nameMemory.value) {
     if (e.server !== server) continue
-    const d = sigDist(sig, fromB64(e.sig))
-    if (d < NAME_MAX && (!best || d < best.d)) best = {e, d}
+    cands.push({ e, d: sigDist(sig, fromB64(e.sig)) })
   }
-  return best?.e ?? null
+  cands.sort((a, b) => a.d - b.d)
+  console.debug('name match', server, cands.slice(0, 3).map((c) => [c.e.name, +c.d.toFixed(2)]))
+
+  const [best, other] = cands
+  if (!best || best.d >= NAME_MAX) return null
+  const rival = cands.find((c) => c.e.name !== best.e.name)
+  if (rival && rival.d - best.d < AMBIGUOUS_GAP) return null
+  return best.e
 }
 
 export function rememberName(row, force = false) {
@@ -264,8 +283,10 @@ export async function parseLegionPage(file, { firstPage = false, onProgress = ()
     const server = tm ? `${tm[1] ?? 'EUR'}-S${tm[2]}` : ''
 
     const nameCrop = r(340, 8, 495, 46)
-    const nameCanvas = crop(bmp, s, nameCrop, {K: 4, bin: 120})
-    const sig = signature(nameCanvas)
+    const nameCanvas = crop(bmp, s, nameCrop, { K: 4, bin: 120 })
+    const [sx, sy, sw, sh] = SIG_RECT
+    const sig = signature(crop(bmp, s, r(sx, sy, sw, sh), { K: 4, bin: 120 }))
+
     const hit = findName(server, sig)
 
     let name
