@@ -78,6 +78,7 @@ jobs:
           echo "VITE_APP_BUILD_DATE=$RELEASE_DATE" >> .env.production
           echo "VITE_APP_GIT_REF=${{ github.ref }}" >> .env.production
           echo "VITE_APP_GIT_SHA_SHORT=${GITHUB_SHA:0:7}" >> .env.production
+          echo "VITE_GOOGLE_CLIENT_ID=${{ vars.VITE_GOOGLE_CLIENT_ID }}" >> .env.production
           
           REPO_NAME="${{ github.event.repository.name }}"
           echo "Repository name: $REPO_NAME"
