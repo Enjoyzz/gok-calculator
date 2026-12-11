@@ -9,7 +9,8 @@ import {
   parseLegionPage,
   rememberName,
   toCsv,
-  toTsv
+  toTsv,
+  exportSettings, importSettings
 } from '@/composable/useLegionImport.js'
 import iMdiCheck from '~icons/mdi/check-circle-outline'
 import iMdiCheckboxBlank from '~icons/mdi/checkbox-blank-outline'
@@ -77,7 +78,29 @@ function download() {
   URL.revokeObjectURL(url)
 }
 
+const settingsInput = ref(null)
+const snack = ref({ show: false, text: '' })
 
+function saveSettings() {
+  const url = URL.createObjectURL(
+    new Blob([exportSettings({ columns: selectedColumns.value })], { type: 'application/json' }),
+  )
+  Object.assign(document.createElement('a'), { href: url, download: 'legion-settings.json' }).click()
+  URL.revokeObjectURL(url)
+}
+
+async function loadSettings(e) {
+  const file = e.target.files?.[0]
+  e.target.value = ''
+  if (!file) return
+  try {
+    const { added, updated, columns } = importSettings(await file.text())
+    if (columns) for (const c of headers) if (!c.readonly) selected[c.key] = columns.includes(c.key)
+    snack.value = { show: true, text: `Ников добавлено: ${added}, обновлено: ${updated}` }
+  } catch {
+    snack.value = { show: true, text: 'Неверный файл настроек' }
+  }
+}
 </script>
 
 <template>
@@ -98,6 +121,10 @@ function download() {
             {{ progress.toFixed() }}%
           </template>
         </v-btn>
+        <v-btn variant="text" @click="saveSettings">Сохранить настройки</v-btn>
+        <v-btn variant="text" @click="settingsInput.click()">Загрузить настройки</v-btn>
+        <input ref="settingsInput" type="file" accept="application/json,.json" hidden @change="loadSettings">
+        <v-snackbar v-model="snack.show" timeout="4000">{{ snack.text }}</v-snackbar>
         <v-btn :disabled="!rows.length" variant="text" @click="rows.forEach((r) => rememberName(r, true))">
           Запомнить все ники
         </v-btn>

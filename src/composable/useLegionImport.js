@@ -323,3 +323,26 @@ const matrix = function (rows, columns = []) {
 
 export const toCsv = (rows, columns = []) => '\ufeff' + matrix(rows, columns).map((l) => l.map(cell).join(';')).join('\r\n')
 export const toTsv = (rows, columns = []) => matrix(rows, columns).map((l) => l.join('\t')).join('\n')
+
+export const exportSettings = (extra = {}) =>
+  JSON.stringify({ v: 1, ...extra, names: nameMemory.value })
+
+// при совпадении подписи запись из файла заменяет локальную
+export function importSettings(text) {
+  const data = JSON.parse(text)
+  if (data?.v !== 1 || !Array.isArray(data.names)) throw new Error('bad format')
+
+  let added = 0, updated = 0
+  for (const e of data.names) {
+    if (!e?.server || !e?.name || typeof e.sig !== 'string') continue
+    let sig
+    try { sig = fromB64(e.sig) } catch { continue }
+    if (sig.length !== SIG_W * SIG_H) continue
+
+    const entry = { server: e.server, sig: e.sig, name: String(e.name) }
+    const i = nameMemory.value.findIndex((x) => x.server === e.server && sigDist(sig, fromB64(x.sig)) < NAME_MAX)
+    if (i >= 0) { nameMemory.value[i] = entry; updated++ }
+    else { nameMemory.value.push(entry); added++ }
+  }
+  return { added, updated, columns: Array.isArray(data.columns) ? data.columns : null }
+}
