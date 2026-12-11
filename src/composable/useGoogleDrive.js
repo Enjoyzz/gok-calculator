@@ -28,7 +28,8 @@ export function preloadGsi() {
 
 async function getToken() {
   if (token && Date.now() < expires - 60_000) return token
-  await preloadGsi()
+  if (!window.google?.accounts?.oauth2) await preloadGsi()
+  
   return new Promise((resolve, reject) => {
     client ??= window.google.accounts.oauth2.initTokenClient({
       client_id: CLIENT_ID,
