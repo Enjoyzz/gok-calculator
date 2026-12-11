@@ -23,6 +23,9 @@ import iMdiContentCopy from '~icons/mdi/content-copy'
 import iMdiContentSave from '~icons/mdi/content-save'
 import iMdiClose from '~icons/mdi/close'
 import iMdiInformation from '~icons/mdi/information'
+import iMdiUpload from '~icons/mdi/upload'
+import iMdiDownload from '~icons/mdi/download'
+import iMdiGoogleDrive from '~icons/mdi/google-drive'
 
 const plainCols = COLUMNS.filter((c) => !['name', 'twin'].includes(c.key))
 const {copy, copied} = useClipboard()
@@ -187,7 +190,7 @@ onMounted(() => {
           Загрузить скриншоты
         </v-btn>
 
-        <v-spacer />
+        <v-spacer/>
 
         <v-btn
           :icon="iMdiContentSave"
@@ -199,7 +202,7 @@ onMounted(() => {
 
         <v-menu
           :close-on-content-click="false"
-          variant="text"
+          max-width="300"
         >
           <template v-slot:activator="{ props }">
             <v-btn
@@ -211,23 +214,50 @@ onMounted(() => {
             </v-btn>
           </template>
 
-          <v-list>
-            <v-list-item @click="saveSettings" title="Сохранить настройки"/>
-            <v-list-item @click="settingsInput.click()" title="Загрузить настройки"/>
+          <v-list prepend-gap="10">
+            <v-list-item
+              :prepend-icon="iMdiDownload"
+              @click="saveSettings"
+              title="Сохранить настройки"
+            >
+              <template #title>
+                    <span class="text-wrap">
+                      Сохранить настройки
+                    </span>
+              </template>
+            </v-list-item>
+
+            <v-list-item
+              :prepend-icon="iMdiUpload"
+              @click="settingsInput.click()"
+            >
+              <template #title>
+                    <span class="text-wrap">
+                      Загрузить настройки
+                    </span>
+              </template>
+            </v-list-item>
+
             <v-list-item
               v-if="driveEnabled"
               @click="syncDrive"
-              :loading="syncing"
             >
-              <template #title>
-                    <span>
-                      Синхронизация с GoogleDrive
-                    </span>
+              <template #prepend>
+                <v-progress-circular
+                  v-if="syncing"
+                  indeterminate
+                  width="2"
+                  size="24"
+                />
+                <v-icon v-else :icon="iMdiGoogleDrive"/>
               </template>
-              <template #subtitle>
-                    <span class="text-wrap text-medium-emphasis">
-                      Запомненные ники хранятся в скрытой папке вашего Google Диска, доступной только этому приложению.
-                    </span>
+              <template #title>
+                <div class="text-wrap">
+                  Синхронизация с GoogleDrive
+                </div>
+                <div class="text-wrap text-body-small text-medium-emphasis">
+                  Запомненные ники хранятся в скрытой папке вашего Google Диска, доступной только этому приложению.
+                </div>
               </template>
             </v-list-item>
           </v-list>
