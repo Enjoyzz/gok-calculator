@@ -20,7 +20,7 @@ import iMdiUpload from '~icons/mdi/upload'
 import iMdiDownload from '~icons/mdi/download'
 import iMdiGoogleDrive from '~icons/mdi/google-drive'
 
-const plainCols = COLUMNS.filter((c) => !['name', 'main', 'status', 'ignore'].includes(c.key))
+const plainCols = COLUMNS.filter((c) => !['name', 'main', 'status', 'active'].includes(c.key))
 const TWIN = '__twin__'
 
 const twinTotal = computed(() => rows.value.filter((r) => r.twin).length)
@@ -87,7 +87,7 @@ function mainItems(item) {
     { title: 'Твин (основы нет в списке)', value: TWIN },
   ]
   for (const r of rows.value) {
-    if (!r.twin && !r.ignore && r.entryId !== item.entryId) items.push({ title: r.name, value: r.entryId })
+    if (!r.twin && r.active && r.entryId !== item.entryId) items.push({ title: r.name, value: r.entryId })
   }
   if (item.mainId && !rows.value.some((r) => r.entryId === item.mainId)) {
     items.push({ title: `${memoryName(item.mainId) ?? '?'} (нет в списке)`, value: item.mainId })
@@ -111,7 +111,7 @@ useEventListener(window, 'beforeunload', (e) => { if (dirtyCount.value) e.preven
 
 const rowProps = ({ item }) => {
   if (!item.known) return { style: 'background: rgba(var(--v-theme-warning), 0.15)' }
-  if (item.ignore) return { style: 'opacity: 0.45' }
+  if (!item.active) return { style: 'opacity: 0.45' }
   if (item.twin) return { style: 'background: rgba(var(--v-theme-primary), 0.1)' }
 }
 
@@ -446,13 +446,12 @@ onMounted(() => {
           </v-autocomplete>
         </template>
 
-        <template #item.ignore="{ item }">
+        <template #item.active="{ item }">
           <v-checkbox-btn
-            :model-value="!item.ignore"
+            v-model="item.active"
             density="compact"
             :true-icon="iMdiCheckboxMarked"
             :false-icon="iMdiCheckboxBlank"
-            @update:model-value="(v) => (item.ignore = !v)"
           />
         </template>
 

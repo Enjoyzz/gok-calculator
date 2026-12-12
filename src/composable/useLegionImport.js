@@ -25,12 +25,12 @@ const newId = () =>
 export const nameMemory = useLocalStorage('legion-names-v1', [])
 nameMemory.value = nameMemory.value
   .filter((e) => e.sig && atob(e.sig).length === SIG_W * SIG_H)
-  .map((e) => ({
+  .map(({ ignore, ...e }) => ({
     ...e,
     id: e.id ?? newId(),
     mainId: e.mainId ?? null,
     twin: !!(e.twin || e.mainId),
-    ignore: !!e.ignore,
+    active: e.active ?? !ignore,
   }))
 
 export const memoryName = (id) => nameMemory.value.find((e) => e.id === id)?.name
@@ -134,20 +134,22 @@ function findName(server, sig) {
   return best.e
 }
 
+const isActive = (r) => r.active !== false
+
 const snap = (r) => ({
   name: r.name?.trim() ?? '',
   twin: !!r.twin,
   mainId: r.mainId ?? null,
-  ignore: !!r.ignore,
+  active: isActive(r),
 })
 
 export function isDirty(r) {
   const s = snap(r)
-  return s.name !== r.nameInit || s.twin !== !!r.twinInit || s.mainId !== (r.mainInit ?? null) || s.ignore !== !!r.ignoreInit
+  return s.name !== r.nameInit || s.twin !== !!r.twinInit || s.mainId !== (r.mainInit ?? null) || s.active !== (r.activeInit !== false)
 }
 
 export function rememberName(row, force = false) {
-  const { name, twin, mainId, ignore } = snap(row)
+  const { name, twin, mainId, active } = snap(row)
   if (!row.sig || !name) return
   if (!force && !isDirty(row)) return
 
@@ -158,7 +160,7 @@ export function rememberName(row, force = false) {
 
   const entry = {
     id: i >= 0 ? list[i].id : row.entryId,
-    server: row.server, sig: row.sig, name, twin, mainId, ignore, t: Date.now(),
+    server: row.server, sig: row.sig, name, twin, mainId, active, t: Date.now(),
   }
   if (i >= 0) list[i] = entry
   else list.push(entry)
@@ -168,7 +170,7 @@ export function rememberName(row, force = false) {
   row.nameInit = name
   row.twinInit = twin
   row.mainInit = mainId
-  row.ignoreInit = ignore
+  row.activeInit = active
 }
 
 // сохраняет изменённые строки и их основы (иначе ссылка повиснет); возвращает число записанных строк
@@ -185,7 +187,7 @@ export function saveChanges(rows) {
 
 // ===== Колонки и статистика =====
 export const COLUMNS = [
-  {key: 'ignore', title: 'Активный', export: false, readonly: false},
+  {key: 'active', title: 'Активный', export: false, readonly: false},
   {key: 'status', title: '', export: false, readonly: true},
   {key: 'server', title: 'Сервер', export: false, readonly: false},
   {key: 'name', title: 'Игрок', export: true, readonly: true},
@@ -423,8 +425,8 @@ export async function parseLegionPage(file, {
       twinInit: !!hit?.twin,
       mainId: hit?.mainId ?? null,
       mainInit: hit?.mainId ?? null,
-      ignore: !!hit?.ignore,
-      ignoreInit: !!hit?.ignore,
+      active: hit?.active ?? true,
+      activeInit: hit?.active ?? true,
       known: !!hit,
       fresh: !hit,
       sig: toB64(sig),
@@ -473,7 +475,7 @@ export function buildExport(rows, keys, opts) {
       r.mainId ? byId.get(r.mainId)?.name ?? memoryName(r.mainId) ?? '' : r.twin ? 'твин' : ''
     return {
       cols: pick(keys),
-      rows: rows.map((r) => ({ ...r, main: mainName(r), ignore: r.ignore ? 'нет' : 'да' })),
+      rows: rows.map((r) => ({ ...r, main: mainName(r), active: isActive(r) ? 'да' : 'нет' })),
     }
   }
 
@@ -497,9 +499,9 @@ export function buildExport(rows, keys, opts) {
   const sum = mode === 'merge' ? sumKeys : []
   const out = rows
     // корни групп; «не начислять» убирает строку (у основы — всю группу); твин без основы приписать некому
-    .filter((r) => rootOf(r) === r && !r.ignore && !(r.twin && !r.mainId))
+    .filter((r) => rootOf(r) === r && isActive(r) && !(r.twin && !r.mainId))
     .map((m) => {
-      const ts = (groups.get(m.entryId) ?? []).filter((t) => !t.ignore) // «не начислять» не считается нигде
+      const ts = (groups.get(m.entryId) ?? []).filter(isActive)
       const row = { ...m, twinCount: ts.length ? `+${ts.length}` : '', twinNames: ts.map((t) => t.name).join(sep) }
       if (ts.length) {
         for (const k of sum) row[k] = [m, ...ts].reduce((s, r) => s + (Number(r[k]) || 0), 0)
@@ -508,7 +510,7 @@ export function buildExport(rows, keys, opts) {
     })
   if (sum.includes('contribution')) out.sort((a, b) => (Number(b.contribution) || 0) - (Number(a.contribution) || 0))
 
-  const cols = pick(keys).filter((c) => !['main', 'ignore'].includes(c.key))
+  const cols = pick(keys).filter((c) => !['main', 'active'].includes(c.key))
   cols.push({ key: 'twinCount', title: 'Твинов' })
   if (listNames) cols.push({ key: 'twinNames', title: 'Твины' })
   return { cols, rows: out }
@@ -541,7 +543,9 @@ export function importSettings(text) {
 
     const entry = {
       id: e.id ?? newId(), server: e.server, sig: e.sig, name: String(e.name),
-      twin: !!(e.twin || e.mainId), mainId: e.mainId ?? null, ignore: !!e.ignore, t: Number(e.t) || 0,
+      twin: !!(e.twin || e.mainId), mainId: e.mainId ?? null,
+      active: e.active ?? !e.ignore, // файлы со старым полем ignore тоже читаются
+      t: Number(e.t) || 0,
     }
     const list = nameMemory.value
     const i = list.findIndex((x) => x.id === entry.id || (x.server === e.server && sigDist(sig, fromB64(x.sig)) < NAME_MAX))
