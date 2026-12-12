@@ -406,101 +406,103 @@ onMounted(() => {
         </span>
       </v-progress-linear>
 
-      <v-data-table
-        v-if="rows.length > 0"
-        :headers="headers"
-        :items="tableRows"
-        :row-props="rowProps"
-        items-per-page="-1"
-        density="compact"
-        striped="odd"
-        fixed-header
-        hide-default-footer
+
+    </v-card-text>
+
+    <v-data-table
+      v-if="rows.length > 0"
+      :headers="headers"
+      :items="tableRows"
+      :row-props="rowProps"
+      items-per-page="-1"
+      density="compact"
+      striped="odd"
+      fixed-header
+      hide-default-footer
+    >
+      <template
+        v-for="c in plainCols"
+        :key="c.key"
+        #[`item.${c.key}`]="{ item }"
       >
-        <template
-          v-for="c in plainCols"
-          :key="c.key"
-          #[`item.${c.key}`]="{ item }"
+        <v-text-field
+          v-model="item[c.key]"
+          variant="plain"
+          density="compact"
+          hide-details
+          :style="{minWidth: (widths[c.key] ?? 100) + 'px'}"
+        />
+      </template>
+
+      <template #item.main="{ item }">
+        <v-autocomplete
+          :model-value="item.mainId ?? (item.twin ? TWIN : item.entryId)"
+          :items="mainItems(item)"
+          :disabled="twinsOf(item) > 0"
+          variant="plain" density="compact" hide-details
+          style="min-width: 200px"
+          @update:model-value="(v) => setMain(item, v)"
         >
+          <template #append-inner>
+            <v-chip v-if="twinsOf(item)" size="x-small" class="me-1">+{{ twinsOf(item) }}</v-chip>
+          </template>
+        </v-autocomplete>
+      </template>
+
+      <template #item.active="{ item }">
+        <v-checkbox-btn
+          v-model="item.active"
+          density="compact"
+          :true-icon="iMdiCheckboxMarked"
+          :false-icon="iMdiCheckboxBlank"
+        />
+      </template>
+
+      <template #item.status="{ item }">
+        <div style="min-width: 40px">
+          <div class="d-flex ga-1 mb-1">
+            <v-chip v-if="!item.known" size="x-small" color="warning" variant="flat">новый</v-chip>
+            <v-chip v-if="item.twin" size="x-small" color="primary" variant="tonal">твин</v-chip>
+            <v-chip v-if="isDirty(item)" size="x-small" variant="outlined">изменён</v-chip>
+          </div>
+        </div>
+      </template>
+
+      <template #item.name="{ item }">
+        <div style="min-width: 260px">
+          <img v-if="item.nameImg" :src="item.nameImg" style="display: block; max-width: 100%" alt="">
           <v-text-field
-            v-model="item[c.key]"
+            v-model="item.name"
             variant="plain"
             density="compact"
             hide-details
-            :style="{minWidth: (widths[c.key] ?? 100) + 'px'}"
+            :append-inner-icon="item.known ? iMdiCheck : undefined"
           />
-        </template>
+        </div>
+      </template>
 
-        <template #item.main="{ item }">
-          <v-autocomplete
-            :model-value="item.mainId ?? (item.twin ? TWIN : item.entryId)"
-            :items="mainItems(item)"
-            :disabled="twinsOf(item) > 0"
-            variant="plain" density="compact" hide-details
-            style="min-width: 200px"
-            @update:model-value="(v) => setMain(item, v)"
-          >
-            <template #append-inner>
-              <v-chip v-if="twinsOf(item)" size="x-small" class="me-1">+{{ twinsOf(item) }}</v-chip>
-            </template>
-          </v-autocomplete>
-        </template>
-
-        <template #item.active="{ item }">
-          <v-checkbox-btn
-            v-model="item.active"
-            density="compact"
-            :true-icon="iMdiCheckboxMarked"
-            :false-icon="iMdiCheckboxBlank"
-          />
-        </template>
-
-        <template #item.status="{ item }">
-          <div style="min-width: 40px">
-            <div class="d-flex ga-1 mb-1">
-              <v-chip v-if="!item.known" size="x-small" color="warning" variant="flat">новый</v-chip>
-              <v-chip v-if="item.twin" size="x-small" color="primary" variant="tonal">твин</v-chip>
-              <v-chip v-if="isDirty(item)" size="x-small" variant="outlined">изменён</v-chip>
-            </div>
-          </div>
-        </template>
-
-        <template #item.name="{ item }">
-          <div style="min-width: 260px">
-            <img v-if="item.nameImg" :src="item.nameImg" style="display: block; max-width: 100%" alt="">
-            <v-text-field
-              v-model="item.name"
-              variant="plain"
-              density="compact"
-              hide-details
-              :append-inner-icon="item.known ? iMdiCheck : undefined"
-            />
-          </div>
-        </template>
-
-        <template #headers="{ columns }">
-          <tr>
-            <template v-for="column in columns" :key="column.key">
-              <th>
-                <v-checkbox
-                  v-if="column.key !== 'status'"
-                  :model-value="selected[column.key] ?? false"
-                  :disabled="column.readonly"
-                  density="compact"
-                  hide-details
-                  :true-icon="iMdiCheckboxMarked"
-                  :false-icon="iMdiCheckboxBlank"
-                  @update:model-value="(v) => (selected[column.key] = v)"
-                >
-                  <template #label>
-                    <div class="ps-3 text-body-small">{{ column.title }}</div>
-                  </template>
-                </v-checkbox>
-              </th>
-            </template>
-          </tr>
-        </template>
-      </v-data-table>
-    </v-card-text>
+      <template #headers="{ columns }">
+        <tr>
+          <template v-for="column in columns" :key="column.key">
+            <th>
+              <v-checkbox
+                v-if="!['active', 'status'].includes(column.key)"
+                :model-value="selected[column.key] ?? false"
+                :disabled="column.readonly"
+                density="compact"
+                hide-details
+                :true-icon="iMdiCheckboxMarked"
+                :false-icon="iMdiCheckboxBlank"
+                @update:model-value="(v) => (selected[column.key] = v)"
+              >
+                <template #label>
+                  <div class="ps-3 text-body-small">{{ column.title }}</div>
+                </template>
+              </v-checkbox>
+            </th>
+          </template>
+        </tr>
+      </template>
+    </v-data-table>
   </v-card>
 </template>

@@ -187,7 +187,7 @@ export function saveChanges(rows) {
 
 // ===== Колонки и статистика =====
 export const COLUMNS = [
-  {key: 'active', title: 'Активный', export: false, readonly: false},
+  {key: 'active', title: '', export: false, readonly: false},
   {key: 'status', title: '', export: false, readonly: true},
   {key: 'server', title: 'Сервер', export: false, readonly: false},
   {key: 'name', title: 'Игрок', export: true, readonly: true},
