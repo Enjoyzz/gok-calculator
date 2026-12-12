@@ -28,8 +28,8 @@ import iMdiContentCopy from '~icons/mdi/content-copy'
 import iMdiContentSave from '~icons/mdi/content-save'
 import iMdiClose from '~icons/mdi/close'
 import iMdiInformation from '~icons/mdi/information'
-import iMdiUpload from '~icons/mdi/upload'
-import iMdiDownload from '~icons/mdi/download'
+import iMdiImport from '~icons/mdi/import'
+import iMdiExport from '~icons/mdi/export'
 import iMdiGoogleDrive from '~icons/mdi/google-drive'
 
 const plainCols = COLUMNS.filter((c) => !['name', 'main', 'status', 'active'].includes(c.key))
@@ -303,24 +303,24 @@ onMounted(() => {
             </v-card-text>
             <v-list prepend-gap="10">
               <v-list-item
-                :prepend-icon="iMdiDownload"
+                :prepend-icon="iMdiExport"
                 @click="saveSettings"
                 title="Сохранить настройки"
               >
                 <template #title>
                     <span class="text-wrap">
-                      Сохранить настройки
+                      Экспортировать настройки
                     </span>
                 </template>
               </v-list-item>
 
               <v-list-item
-                :prepend-icon="iMdiUpload"
+                :prepend-icon="iMdiImport"
                 @click="settingsInput.click()"
               >
                 <template #title>
                     <span class="text-wrap">
-                      Загрузить настройки
+                      Импортировать настройки
                     </span>
                 </template>
               </v-list-item>
@@ -343,7 +343,7 @@ onMounted(() => {
                     Синхронизация с GoogleDrive
                   </div>
                   <div class="text-wrap text-body-small text-medium-emphasis">
-                    Запомненные ники хранятся в скрытой папке вашего Google Диска, доступной только этому приложению.
+                    Запомненные ники и другие настройки хранятся в скрытой папке вашего Google Диска, доступной только этому приложению.
                   </div>
                 </template>
               </v-list-item>
