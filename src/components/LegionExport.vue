@@ -1,10 +1,22 @@
 <!-- src/components/LegionExport.vue -->
 <script setup>
 import {computed, ref} from 'vue'
-import { useClipboard, useEventListener, useLocalStorage } from '@vueuse/core'
+import {useClipboard, useEventListener, useLocalStorage} from '@vueuse/core'
 import {
-  buildExport, applyExportOpts, exportOpts, memoryName, isDirty, saveChanges,
-  COLUMNS, exportSettings, importSettings, mergePages, nameMemory, parseLegionPage, rememberName, toCsv, toTsv,
+  applyExportOpts,
+  buildExport,
+  COLUMNS,
+  exportOpts,
+  exportSettings,
+  importSettings,
+  isDirty,
+  memoryName,
+  mergePages,
+  nameMemory,
+  parseLegionPage,
+  saveChanges,
+  toCsv,
+  toTsv,
 } from '@/composable/useLegionImport.js'
 import {driveEnabled, driveRead, driveWrite, preloadGsi} from '@/composable/useGoogleDrive.js'
 import iMdiCheck from '~icons/mdi/check-circle-outline'
@@ -55,19 +67,24 @@ const selectedColumns = computed(() =>
 
 const widths = {name: 220, server: 110, contribution: 110}
 
+const legionSize = computed(() => Number(exportOpts.value.legionSize) || 0)
+
 const gaps = computed(() => {
   if (!rows.value.length) return []
   const have = new Set(rows.value.map((r) => r.rank))
-  const max = rows.value.at(-1).rank
+  const max = legionSize.value || rows.value.at(-1).rank
   return Array.from({length: max}, (_, i) => i + 1).filter((n) => !have.has(n))
 })
+
+// места больше размера легиона: скорее всего, ошибка OCR
+const overflow = computed(() => (legionSize.value ? rows.value.filter((r) => r.rank > legionSize.value) : []))
 
 const settingsInput = ref(null)
 const snack = ref({show: false, text: ''})
 
 const exp = computed(() => buildExport(rows.value, selectedColumns.value, exportOpts.value))
-const sumItems = COLUMNS.filter((c) => c.sum).map((c) => ({ title: c.title, value: c.key }))
-const sepItems = [{ title: 'запятая', value: ', ' }, { title: 'точка с запятой', value: '; ' }]
+const sumItems = COLUMNS.filter((c) => c.sum).map((c) => ({title: c.title, value: c.key}))
+const sepItems = [{title: 'запятая', value: ', '}, {title: 'точка с запятой', value: '; '}]
 
 const twinsByMain = computed(() => {
   const m = new Map()
@@ -83,36 +100,45 @@ const freshCount = computed(() => rows.value.filter((r) => !r.known).length)
 // по умолчанию в списке сам игрок; выбрать можно только основных (не твинов)
 function mainItems(item) {
   const items = [
-    { title: item.name || '—', value: item.entryId },
-    { title: 'Твин (основы нет в списке)', value: TWIN },
+    {title: item.name || '—', value: item.entryId},
+    {title: 'Твин (основы нет в списке)', value: TWIN},
   ]
   for (const r of rows.value) {
-    if (!r.twin && r.active && r.entryId !== item.entryId) items.push({ title: r.name, value: r.entryId })
+    if (!r.twin && r.active && r.entryId !== item.entryId) items.push({title: r.name, value: r.entryId})
   }
   if (item.mainId && !rows.value.some((r) => r.entryId === item.mainId)) {
-    items.push({ title: `${memoryName(item.mainId) ?? '?'} (нет в списке)`, value: item.mainId })
+    items.push({title: `${memoryName(item.mainId) ?? '?'} (нет в списке)`, value: item.mainId})
   }
   return items
 }
 
 // ничего не пишем в память: сохранение по кнопке
 function setMain(item, v) {
-  if (v === item.entryId) { item.twin = false; item.mainId = null }
-  else if (v === TWIN) { item.twin = true; item.mainId = null }
-  else { item.twin = true; item.mainId = v }
+  if (v === item.entryId) {
+    item.twin = false;
+    item.mainId = null
+  } else if (v === TWIN) {
+    item.twin = true;
+    item.mainId = null
+  } else {
+    item.twin = true;
+    item.mainId = v
+  }
 }
 
 function save() {
-  snack.value = { show: true, text: `Сохранено записей: ${saveChanges(rows.value)}` }
+  snack.value = {show: true, text: `Сохранено записей: ${saveChanges(rows.value)}`}
 }
 
 
-useEventListener(window, 'beforeunload', (e) => { if (dirtyCount.value) e.preventDefault() })
+useEventListener(window, 'beforeunload', (e) => {
+  if (dirtyCount.value) e.preventDefault()
+})
 
-const rowProps = ({ item }) => {
-  if (!item.known) return { style: 'background: rgba(var(--v-theme-warning), 0.15)' }
-  if (!item.active) return { style: 'opacity: 0.45' }
-  if (item.twin) return { style: 'background: rgba(var(--v-theme-primary), 0.1)' }
+const rowProps = ({item}) => {
+  if (!item.known) return {style: 'background: rgba(var(--v-theme-warning), 0.15)'}
+  if (!item.active) return {style: 'opacity: 0.45'}
+  if (item.twin) return {style: 'background: rgba(var(--v-theme-primary), 0.1)'}
 }
 
 async function onFiles(e) {
@@ -144,7 +170,7 @@ async function onFiles(e) {
 function download() {
   console.log('selectedColumns', selectedColumns.value)
   const url = URL.createObjectURL(
-    new Blob([toCsv(exp.value, { header: exportOpts.value.copyHeader })], {type: 'text/csv;charset=utf-8'})
+    new Blob([toCsv(exp.value, {header: exportOpts.value.copyHeader})], {type: 'text/csv;charset=utf-8'})
   )
   const a = Object.assign(document.createElement('a'), {href: url, download: 'legion.csv'})
   a.click()
@@ -153,7 +179,7 @@ function download() {
 
 function saveSettings() {
   const url = URL.createObjectURL(
-    new Blob([exportSettings({ columns: selectedColumns.value, export: exportOpts.value })], {type: 'application/json'})
+    new Blob([exportSettings({columns: selectedColumns.value, export: exportOpts.value})], {type: 'application/json'})
   )
   Object.assign(document.createElement('a'), {href: url, download: 'legion-settings.json'}).click()
   URL.revokeObjectURL(url)
@@ -164,7 +190,7 @@ async function loadSettings(e) {
   e.target.value = ''
   if (!file) return
   try {
-    const { added, updated, columns, export: exp2 } = importSettings(text)
+    const {added, updated, columns, export: exp2} = importSettings(text)
     if (columns) for (const c of headers) if (!c.readonly) selected[c.key] = columns.includes(c.key)
     applyExportOpts(exp2)
     snack.value = {show: true, text: `Ников добавлено: ${added}, обновлено: ${updated}`}
@@ -217,8 +243,13 @@ onMounted(() => {
       Не хватает скриншотов или не прочиталось место.
     </v-alert>
 
+    <v-alert v-if="overflow.length" type="warning" variant="tonal" density="compact" class="mb-3">
+      Места выше размера легиона: {{ overflow.map((r) => r.rank).join(', ') }}. Проверьте распознавание.
+    </v-alert>
+
     <v-alert v-if="freshCount" type="info" variant="tonal" density="compact" class="mb-3">
-      Новых или не узнанных ников: {{ freshCount }}, они вверху таблицы. Проверьте по картинке: новичок это или сменил ник.
+      Новых или не узнанных ников: {{ freshCount }}, они вверху таблицы. Проверьте по картинке: новичок это или сменил
+      ник.
     </v-alert>
 
     <input ref="settingsInput" type="file" accept="application/json,.json" hidden @change="loadSettings">
@@ -259,53 +290,66 @@ onMounted(() => {
             </v-btn>
           </template>
 
-          <v-list prepend-gap="10">
-            <v-list-item
-              :prepend-icon="iMdiDownload"
-              @click="saveSettings"
-              title="Сохранить настройки"
-            >
-              <template #title>
+          <v-sheet>
+            <v-card-text>
+              <v-text-field
+                v-model.number="exportOpts.legionSize"
+                type="number" min="0" max="500"
+                label="Участников в легионе"
+                hint="0 — не задано"
+                persistent-hint
+                variant="outlined" density="compact"
+              />
+            </v-card-text>
+            <v-list prepend-gap="10">
+              <v-list-item
+                :prepend-icon="iMdiDownload"
+                @click="saveSettings"
+                title="Сохранить настройки"
+              >
+                <template #title>
                     <span class="text-wrap">
                       Сохранить настройки
                     </span>
-              </template>
-            </v-list-item>
+                </template>
+              </v-list-item>
 
-            <v-list-item
-              :prepend-icon="iMdiUpload"
-              @click="settingsInput.click()"
-            >
-              <template #title>
+              <v-list-item
+                :prepend-icon="iMdiUpload"
+                @click="settingsInput.click()"
+              >
+                <template #title>
                     <span class="text-wrap">
                       Загрузить настройки
                     </span>
-              </template>
-            </v-list-item>
+                </template>
+              </v-list-item>
 
-            <v-list-item
-              v-if="driveEnabled"
-              @click="syncDrive"
-            >
-              <template #prepend>
-                <v-progress-circular
-                  v-if="syncing"
-                  indeterminate
-                  width="2"
-                  size="24"
-                />
-                <v-icon v-else :icon="iMdiGoogleDrive"/>
-              </template>
-              <template #title>
-                <div class="text-wrap">
-                  Синхронизация с GoogleDrive
-                </div>
-                <div class="text-wrap text-body-small text-medium-emphasis">
-                  Запомненные ники хранятся в скрытой папке вашего Google Диска, доступной только этому приложению.
-                </div>
-              </template>
-            </v-list-item>
-          </v-list>
+              <v-list-item
+                v-if="driveEnabled"
+                @click="syncDrive"
+              >
+                <template #prepend>
+                  <v-progress-circular
+                    v-if="syncing"
+                    indeterminate
+                    width="2"
+                    size="24"
+                  />
+                  <v-icon v-else :icon="iMdiGoogleDrive"/>
+                </template>
+                <template #title>
+                  <div class="text-wrap">
+                    Синхронизация с GoogleDrive
+                  </div>
+                  <div class="text-wrap text-body-small text-medium-emphasis">
+                    Запомненные ники хранятся в скрытой папке вашего Google Диска, доступной только этому приложению.
+                  </div>
+                </template>
+              </v-list-item>
+            </v-list>
+          </v-sheet>
+
 
         </v-menu>
         <v-menu
@@ -357,7 +401,8 @@ onMounted(() => {
                   label="Суммировать с твинами"
                   variant="outlined" density="compact" hide-details class="mt-3"
                 />
-                <v-switch v-model="exportOpts.listNames" label="Список имён твинов" color="primary" density="compact" hide-details />
+                <v-switch v-model="exportOpts.listNames" label="Список имён твинов" color="primary" density="compact"
+                          hide-details/>
                 <v-select
                   v-if="exportOpts.listNames"
                   v-model="exportOpts.sep"
