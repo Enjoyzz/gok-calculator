@@ -309,7 +309,7 @@ onMounted(() => {
               >
                 <template #title>
                     <span class="text-wrap">
-                      Экспортировать настройки
+                      Экспортировать в файл
                     </span>
                 </template>
               </v-list-item>
@@ -320,7 +320,7 @@ onMounted(() => {
               >
                 <template #title>
                     <span class="text-wrap">
-                      Импортировать настройки
+                      Импортировать из файла
                     </span>
                 </template>
               </v-list-item>
