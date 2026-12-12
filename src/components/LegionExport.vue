@@ -1,9 +1,9 @@
 <!-- src/components/LegionExport.vue -->
 <script setup>
 import {computed, ref} from 'vue'
-import {useClipboard, useLocalStorage} from '@vueuse/core'
+import { useClipboard, useEventListener, useLocalStorage } from '@vueuse/core'
 import {
-  buildExport, applyExportOpts, exportOpts, memoryName,
+  buildExport, applyExportOpts, exportOpts, memoryName, isDirty, saveChanges,
   COLUMNS, exportSettings, importSettings, mergePages, nameMemory, parseLegionPage, rememberName, toCsv, toTsv,
 } from '@/composable/useLegionImport.js'
 import {driveEnabled, driveRead, driveWrite, preloadGsi} from '@/composable/useGoogleDrive.js'
@@ -20,7 +20,12 @@ import iMdiUpload from '~icons/mdi/upload'
 import iMdiDownload from '~icons/mdi/download'
 import iMdiGoogleDrive from '~icons/mdi/google-drive'
 
-const plainCols = COLUMNS.filter((c) => !['name', 'main', 'status'].includes(c.key))
+const plainCols = COLUMNS.filter((c) => !['name', 'main', 'status', 'ignore'].includes(c.key))
+const TWIN = '__twin__'
+
+const twinTotal = computed(() => rows.value.filter((r) => r.twin).length)
+const dirtyCount = computed(() => rows.value.filter(isDirty).length)
+
 const {copy, copied} = useClipboard()
 
 const syncing = ref(false)
@@ -63,7 +68,6 @@ const snack = ref({show: false, text: ''})
 const exp = computed(() => buildExport(rows.value, selectedColumns.value, exportOpts.value))
 const sumItems = COLUMNS.filter((c) => c.sum).map((c) => ({ title: c.title, value: c.key }))
 const sepItems = [{ title: 'запятая', value: ', ' }, { title: 'точка с запятой', value: '; ' }]
-const twinTotal = computed(() => rows.value.filter((r) => r.mainId).length)
 
 const twinsByMain = computed(() => {
   const m = new Map()
@@ -78,19 +82,37 @@ const freshCount = computed(() => rows.value.filter((r) => !r.known).length)
 
 // по умолчанию в списке сам игрок; выбрать можно только основных (не твинов)
 function mainItems(item) {
-  const items = [{ title: item.name || '—', value: item.entryId }]
-  for (const r of rows.value) if (!r.mainId && r.entryId !== item.entryId) items.push({ title: r.name, value: r.entryId })
+  const items = [
+    { title: item.name || '—', value: item.entryId },
+    { title: 'Твин (основы нет в списке)', value: TWIN },
+  ]
+  for (const r of rows.value) {
+    if (!r.twin && !r.ignore && r.entryId !== item.entryId) items.push({ title: r.name, value: r.entryId })
+  }
   if (item.mainId && !rows.value.some((r) => r.entryId === item.mainId)) {
     items.push({ title: `${memoryName(item.mainId) ?? '?'} (нет в списке)`, value: item.mainId })
   }
   return items
 }
 
+// ничего не пишем в память: сохранение по кнопке
 function setMain(item, v) {
-  const main = rows.value.find((r) => r.entryId === v)
-  item.mainId = v === item.entryId ? null : v
-  if (main && v !== item.entryId) rememberName(main, true) // чтобы ссылка не повисла
-  rememberName(item, true)
+  if (v === item.entryId) { item.twin = false; item.mainId = null }
+  else if (v === TWIN) { item.twin = true; item.mainId = null }
+  else { item.twin = true; item.mainId = v }
+}
+
+function save() {
+  snack.value = { show: true, text: `Сохранено записей: ${saveChanges(rows.value)}` }
+}
+
+
+useEventListener(window, 'beforeunload', (e) => { if (dirtyCount.value) e.preventDefault() })
+
+const rowProps = ({ item }) => {
+  if (!item.known) return { style: 'background: rgba(var(--v-theme-warning), 0.15)' }
+  if (item.ignore) return { style: 'opacity: 0.45' }
+  if (item.twin) return { style: 'background: rgba(var(--v-theme-primary), 0.1)' }
 }
 
 async function onFiles(e) {
@@ -173,11 +195,6 @@ async function syncDrive() {
   }
 }
 
-const rowProps = ({ item }) => {
-  if (!item.known) return { style: 'background: rgba(var(--v-theme-warning), 0.15)' } // новый, не из памяти
-  if (item.mainId) return { style: 'background: rgba(var(--v-theme-primary), 0.1)' }  // твин
-}
-
 onMounted(() => {
   if (driveEnabled && driveUsed.value) preloadGsi()
 })
@@ -219,12 +236,14 @@ onMounted(() => {
         <v-spacer/>
 
         <v-btn
-          :icon="iMdiContentSave"
-          :disabled="!rows.length"
-          variant="text"
-          title="Запомнить все ники"
-          @click="rows.forEach((r) => rememberName(r, true))"
-        />
+          :prepend-icon="iMdiContentSave"
+          variant="tonal"
+          color="primary"
+          :disabled="!dirtyCount"
+          @click="save"
+        >
+          Сохранить ({{ dirtyCount }})
+        </v-btn>
 
         <v-menu
           :close-on-content-click="false"
@@ -414,7 +433,7 @@ onMounted(() => {
 
         <template #item.main="{ item }">
           <v-autocomplete
-            :model-value="item.mainId ?? item.entryId"
+            :model-value="item.mainId ?? (item.twin ? TWIN : item.entryId)"
             :items="mainItems(item)"
             :disabled="twinsOf(item) > 0"
             variant="plain" density="compact" hide-details
@@ -427,11 +446,22 @@ onMounted(() => {
           </v-autocomplete>
         </template>
 
+        <template #item.ignore="{ item }">
+          <v-checkbox-btn
+            :model-value="!item.ignore"
+            density="compact"
+            :true-icon="iMdiCheckboxMarked"
+            :false-icon="iMdiCheckboxBlank"
+            @update:model-value="(v) => (item.ignore = !v)"
+          />
+        </template>
+
         <template #item.status="{ item }">
           <div style="min-width: 40px">
             <div class="d-flex ga-1 mb-1">
               <v-chip v-if="!item.known" size="x-small" color="warning" variant="flat">новый</v-chip>
-              <v-chip v-if="item.mainId" size="x-small" color="primary" variant="tonal">твин</v-chip>
+              <v-chip v-if="item.twin" size="x-small" color="primary" variant="tonal">твин</v-chip>
+              <v-chip v-if="isDirty(item)" size="x-small" variant="outlined">изменён</v-chip>
             </div>
           </div>
         </template>
@@ -445,7 +475,6 @@ onMounted(() => {
               density="compact"
               hide-details
               :append-inner-icon="item.known ? iMdiCheck : undefined"
-              @update:focused="(f) => !f && rememberName(item)"
             />
           </div>
         </template>
