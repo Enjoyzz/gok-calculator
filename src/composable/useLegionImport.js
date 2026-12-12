@@ -37,7 +37,7 @@ export const memoryName = (id) => nameMemory.value.find((e) => e.id === id)?.nam
 
 export const exportOpts = useLocalStorage(
   'legion-export-v1',
-  { mode: 'split', sumKeys: ['contribution'], sep: ', ', listNames: false, copyHeader: true, t: 0 },
+  { mode: 'split', sumKeys: ['contribution'], sep: ', ', listNames: false, copyHeader: true, legionSize: 0, t: 0 },
   { mergeDefaults: true },
 )
 
@@ -46,7 +46,7 @@ let applying = false
 watch(
   () => JSON.stringify([
     exportOpts.value.mode, exportOpts.value.sumKeys, exportOpts.value.sep,
-    exportOpts.value.listNames, exportOpts.value.copyHeader,
+    exportOpts.value.listNames, exportOpts.value.copyHeader, exportOpts.value.legionSize,
   ]),
   () => { if (!applying) exportOpts.value.t = Date.now() },
   { flush: 'sync' },
@@ -65,6 +65,7 @@ export function applyExportOpts(o) {
     if (typeof o.sep === 'string' && o.sep.length <= 3) exportOpts.value.sep = o.sep
     if (typeof o.listNames === 'boolean') exportOpts.value.listNames = o.listNames
     if (typeof o.copyHeader === 'boolean') exportOpts.value.copyHeader = o.copyHeader
+    if (Number.isInteger(o.legionSize) && o.legionSize >= 0 && o.legionSize <= 500) exportOpts.value.legionSize = o.legionSize
     exportOpts.value.t = Number(o.t)
   } finally {
     applying = false
