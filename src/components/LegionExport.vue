@@ -154,16 +154,16 @@ async function loadSettings(e) {
 async function syncDrive() {
   syncing.value = true
   try {
-    let text = 'Синхронизировано'
+    let message = 'Синхронизировано'
     const remote = await driveRead()
     if (remote) {
-      const { added, updated, columns, export: exp2 } = importSettings(text)
+      const {added, updated, columns, export: remoteOpts} = importSettings(remote)
       if (columns) for (const c of headers) if (!c.readonly) selected[c.key] = columns.includes(c.key)
-      applyExportOpts(exp2)
-      text = `С Диска: добавлено ${added}, обновлено ${updated}`
+      applyExportOpts(remoteOpts)
+      message = `С Диска: добавлено ${added}, обновлено ${updated}`
     }
-    await driveWrite(exportSettings({ columns: selectedColumns.value, export: exportOpts.value }))
-    snack.value = {show: true, text}
+    await driveWrite(exportSettings({columns: selectedColumns.value, export: exportOpts.value}))
+    snack.value = {show: true, text: message}
     driveUsed.value = true
   } catch (e) {
     console.error(e)
