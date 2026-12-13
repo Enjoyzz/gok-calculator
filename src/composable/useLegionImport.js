@@ -144,7 +144,7 @@ function findName(server, sig) {
     return {e, d, score: d + pen}
   })
   cands.sort((a, b) => a.score - b.score)
-  console.debug('name match', server, cands.slice(0, 3).map((c) => [c.e.name, c.e.server, +c.d.toFixed(2)]))
+  console.debug('name match', server, JSON.stringify(cands.slice(0, 3).map((c) => [c.e.name, c.e.server, +c.d.toFixed(2)])))
 
   const [best] = cands
   if (!best || best.d >= NAME_MAX) return null
