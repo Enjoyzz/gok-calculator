@@ -3,7 +3,7 @@ import { watch } from 'vue'
 
 // ===== Константы =====
 const SIG_W = 128, SIG_H = 16
-const SIG_RECT = [340, 8, 300, 46] // левая часть строки с ником (координаты 1080)
+const SIG_PX = 300                 // ширина участка ника для подписи (координаты 1080)
 const SHIFT = 2                    // допуск сдвига в колонках
 const NAME_MAX = 0.45              // подберите по console.debug
 const AMBIGUOUS_GAP = 0.1          // два разных имени ближе этого — не угадываем
@@ -21,7 +21,7 @@ const newId = () =>
   globalThis.crypto?.randomUUID?.() ?? Math.random().toString(36).slice(2) + Date.now().toString(36)
 
 // ===== Память ников =====
-// [{ server, sig (base64), name }]
+// [{ id, server, sig (base64), name, twin, mainId, active, t }]
 export const nameMemory = useLocalStorage('legion-names-v1', [])
 nameMemory.value = nameMemory.value
   .filter((e) => e.sig && atob(e.sig).length === SIG_W * SIG_H)
@@ -128,7 +128,7 @@ function findName(server, sig) {
   cands.sort((a, b) => a.d - b.d)
   console.debug('name match', server, cands.slice(0, 3).map((c) => [c.e.name, +c.d.toFixed(2)]))
 
-  const [best, other] = cands
+  const [best] = cands
   if (!best || best.d >= NAME_MAX) return null
   const rival = cands.find((c) => c.e.name !== best.e.name)
   if (rival && rival.d - best.d < AMBIGUOUS_GAP) return null
@@ -146,7 +146,7 @@ const snap = (r) => ({
 
 export function isDirty(r) {
   const s = snap(r)
-  return s.name !== r.nameInit || s.twin !== !!r.twinInit || s.mainId !== (r.mainInit ?? null) || s.active !== (r.activeInit !== false)
+  return s.name !== r.nameInit || s.twin !== !!r.twinInit || s.mainId !== (r.mainInit ?? null) || s.active !== (r.activeInit !== false) || !r.known
 }
 
 export function rememberName(row, force = false) {
@@ -277,6 +277,26 @@ function crop(bmp, s, [x, y, w, h], {K = 3, bin = null, bright = false} = {}) {
   return out
 }
 
+// начало ника: сразу после пробела за "]". На разных устройствах это x≈337–343
+function nameStart(img, s, top) {
+  const {data, width: W} = img
+  const lit = (x) => {
+    for (let y = top + 10; y < top + 52; y++) {
+      const i = (Math.round(y * s) * W + Math.round(x * s)) * 4
+      if (data[i] + data[i + 1] + data[i + 2] > 450) return true // светлый текст на тёмной плашке
+    }
+    return false
+  }
+  let gap = 0
+  for (let x = 300; x < 380; x++) {
+    if (lit(x)) {
+      if (gap >= 5 && x > 318) return x - 2
+      gap = 0
+    } else gap++
+  }
+  return 340
+}
+
 // правая граница иконки взноса (координаты 1080); иконка цветная, цифры кремовые
 function iconEnd(img, s, top) {
   const {data, width: W} = img
@@ -345,25 +365,8 @@ async function readVote(bmp, s, rect, whitelist) {
   return [...votes].sort((a, b) => b[1] - a[1] || b[0].length - a[0].length)[0]?.[0] ?? ''
 }
 
-function reconcileRanks(rows, firstPage) {
-  const votes = new Map()
-  rows.forEach((r, i) => {
-    if (r.ocrRank == null) return
-    const base = r.ocrRank - i
-    votes.set(base, (votes.get(base) ?? 0) + 1)
-  })
-  let base = [...votes].sort((a, b) => b[1] - a[1])[0]?.[0]
-  if (base == null && firstPage) base = 1 // медали 1–3 не читаются, но 4+ обычно дают голоса
-  rows.forEach((r, i) => {
-    r.rank = base != null ? base + i : null
-  })
-}
-
 // ===== Разбор страницы =====
-export async function parseLegionPage(file, {
-  firstPage = false,
-  onProgress = () => {}
-} = {}) {
+export async function parseLegionPage(file, {onProgress = () => {}} = {}) {
   const bmp = await createImageBitmap(file)
   const s = bmp.width / REF_W
 
@@ -381,20 +384,20 @@ export async function parseLegionPage(file, {
   const tick = () => onProgress(++done / total)
 
   const rows = []
-  for (const [idx, topPx] of tops.entries()) {
+  for (const topPx of tops) {
     const top = topPx / s
     const r = (x, y, w, h) => [x, top + y, w, h]
+    const ns = nameStart(img, s, top)
 
-    const tag = await read(crop(bmp, s, r(150, 5, 190, 52)), 'EUR-S0123456789')
+    const tag = await read(crop(bmp, s, r(150, 5, ns - 150, 52)), 'EUR-S0123456789')
     tick()
 
     const tm = /([A-Z]{3})?\W*S?(\d{3})/.exec(tag)
     const server = tm ? `${tm[1] ?? 'EUR'}-S${tm[2]}` : ''
 
-    const nameCrop = r(340, 8, 495, 46)
+    const nameCrop = r(ns, 8, 835 - ns, 46)
     const nameCanvas = crop(bmp, s, nameCrop, {K: 4, bin: 120})
-    const [sx, sy, sw, sh] = SIG_RECT
-    const sig = signature(crop(bmp, s, r(sx, sy, sw, sh), {K: 4, bin: 120}))
+    const sig = signature(crop(bmp, s, r(ns, 8, SIG_PX, 46), {K: 4, bin: 120}))
 
     const hit = findName(server, sig)
 
@@ -413,7 +416,8 @@ export async function parseLegionPage(file, {
     const contributionRaw = await read(crop(bmp, s, r(cx, 5, 1030 - cx, 52)), '0123456789,.KMКМ')
     tick()
 
-    const rankRaw = await read(crop(bmp, s, r(55, 5, 95, 52)), '0123456789')
+    const rankRaw = await readVote(bmp, s, r(70, 8, 70, 46), '0123456789')
+    tick()
 
     const row = {
       rank: null,
@@ -443,17 +447,41 @@ export async function parseLegionPage(file, {
     rows.push(row)
   }
 
-  reconcileRanks(rows, firstPage)
+  console.debug('page', file.name, rows.map((r) => r.ocrRank ?? '?'))
   return rows
 }
 
-// страницы по порядку; дубли на пересечении отбрасываются по месту
-export function mergePages(pages) {
+// ===== Склейка страниц =====
+function fixRank(n, max) {
+  if (n == null || !max || n <= max) return n
+  const d = Number(String(n).slice(1)) // 131 -> 31
+  return d >= 1 && d <= max ? d : null
+}
+
+// уверенное чтение: одно и то же начальное место у ≥3 карточек; иначе берём ожидаемое по порядку
+function pageBase(rows, expected, max) {
+  const votes = new Map()
+  rows.forEach((r, i) => {
+    const n = fixRank(r.ocrRank, max)
+    if (n == null) return
+    const b = n - i
+    if (b >= 1 && (!max || b + rows.length - 1 <= max)) votes.set(b, (votes.get(b) ?? 0) + 1)
+  })
+  const [b, v] = [...votes].sort((a, c) => c[1] - a[1])[0] ?? []
+  console.debug('page base', {expected, voted: b, votes: v})
+  return v >= 3 ? b : expected
+}
+
+// страницы по порядку прокрутки; дубли на пересечении отбрасываются по месту
+export function mergePages(pages, max = 0) {
   const byRank = new Map()
+  let next = 1
   for (const rows of pages) {
-    for (const r of rows) {
-      if (r.rank != null && !byRank.has(r.rank)) byRank.set(r.rank, r)
-    }
+    if (!rows.length) continue
+    const base = pageBase(rows, next, max)
+    rows.forEach((r, i) => { r.rank = base + i })
+    next = base + rows.length
+    for (const r of rows) if (!byRank.has(r.rank)) byRank.set(r.rank, r)
   }
   return [...byRank.values()].sort((a, b) => a.rank - b.rank)
 }
@@ -463,7 +491,6 @@ const cell = (v) => {
   const s = String(v ?? '')
   return /[;"\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s
 }
-
 
 const pick = (keys) => COLUMNS.filter((c) => keys.includes(c.key)).map(({ key, title }) => ({ key, title }))
 
@@ -499,7 +526,7 @@ export function buildExport(rows, keys, opts) {
 
   const sum = mode === 'merge' ? sumKeys : []
   const out = rows
-    // корни групп; «не начислять» убирает строку (у основы — всю группу); твин без основы приписать некому
+    // корни групп; неактивные исключаются (у основы — вся группа); твин без основы приписать некому
     .filter((r) => rootOf(r) === r && isActive(r) && !(r.twin && !r.mainId))
     .map((m) => {
       const ts = (groups.get(m.entryId) ?? []).filter(isActive)
@@ -524,10 +551,11 @@ export const toCsv = (exp, { header = true } = {}) =>
 export const toTsv = (exp, { header = true } = {}) =>
   matrix(exp).slice(header ? 0 : 1).map((l) => l.join('\t')).join('\n')
 
+// ===== Настройки: файл / Google Диск =====
 export const exportSettings = (extra = {}) =>
   JSON.stringify({v: 1, ...extra, names: nameMemory.value})
 
-// при совпадении подписи запись из файла заменяет локальную
+// при совпадении подписи запись из файла заменяет локальную, если новее
 export function importSettings(text) {
   const data = JSON.parse(text)
   if (data?.v !== 1 || !Array.isArray(data.names)) throw new Error('bad format')

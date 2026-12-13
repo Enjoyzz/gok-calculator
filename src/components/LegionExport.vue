@@ -142,8 +142,10 @@ const rowProps = ({item}) => {
 }
 
 async function onFiles(e) {
-  // порядок как выбрали: сверху вниз по списку
-  const files = [...e.target.files]
+  // порядок прокрутки: по времени файла, при равенстве по имени
+  const files = [...e.target.files].sort(
+    (a, b) => a.lastModified - b.lastModified || a.name.localeCompare(b.name),
+  )
   e.target.value = ''
   if (!files.length) return
 
@@ -154,14 +156,11 @@ async function onFiles(e) {
     const pages = []
     for (const [i, f] of files.entries()) {
       pages.push(await parseLegionPage(f, {
-        firstPage: i === 0,
-        onProgress: (p) => {
-          progress.value = ((i + p) / files.length) * 100
-        }
+        onProgress: (p) => { progress.value = ((i + p) / files.length) * 100 },
       }))
     }
     progress.value = 100
-    rows.value = mergePages(pages)
+    rows.value = mergePages(pages, legionSize.value)
   } finally {
     loading.value = false
   }
