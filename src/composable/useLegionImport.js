@@ -6,6 +6,7 @@ const SIG_W = 128, SIG_H = 16
 const SIG_PX = 300                 // ширина участка ника для подписи (координаты 1080)
 const SHIFT = 2                    // допуск сдвига в колонках
 const NAME_MAX = 0.45              // подберите по console.debug
+const NAME_MAX_SOFT = 0.25         // порог для записей с другим сервером (ошибка OCR сервера): картинка почти идентична
 const AMBIGUOUS_GAP = 0.1          // два разных имени ближе этого — не угадываем
 
 const REF_W = 1080
@@ -118,27 +119,57 @@ function sigDist(a, b) {
   return best
 }
 
-function findName(server, sig) {
-  if (!server) return null
-  const cands = []
-  for (const e of nameMemory.value) {
-    if (e.server !== server) continue
-    cands.push({e, d: sigDist(sig, fromB64(e.sig))})
-  }
-  cands.sort((a, b) => a.d - b.d)
-  console.debug('name match', server, cands.slice(0, 3).map((c) => [c.e.name, +c.d.toFixed(2)]))
+const serverNum = (s) => /\d+/.exec(s ?? '')?.[0] ?? ''
 
-  const [best] = cands
-  if (!best || best.d >= NAME_MAX) return null
-  const rival = cands.find((c) => c.e.name !== best.e.name)
-  if (rival && rival.d - best.d < AMBIGUOUS_GAP) return null
-  return best.e
+// номера серверов отличаются не более чем одной цифрой (ошибка OCR 6↔5)
+function serverClose(a, b) {
+  const x = serverNum(a), y = serverNum(b)
+  if (!x || x.length !== y.length) return false
+  let diff = 0
+  for (let i = 0; i < x.length; i++) if (x[i] !== y[i]) diff++
+  return diff <= 1
+}
+
+function parseServer(tag) {
+  const m = /^\W*(?:([A-Z]{3})\W*)?(S)?(\d+)/.exec(tag)
+  if (!m) return ''
+  let digits = m[3]
+  if (!m[2] && digits.length >= 4 && digits[0] === '5') digits = digits.slice(1) // S прочиталась как 5
+  return digits.length >= 3 ? `${m[1] ?? 'EUR'}-S${digits.slice(0, 3)}` : ''
+}
+
+function findName(server, sig) {
+  const cands = nameMemory.value.map((e) => ({
+    e,
+    d: sigDist(sig, fromB64(e.sig)),
+    exact: e.server === server,
+  }))
+
+  const pick = (list, max) => {
+    list.sort((a, b) => a.d - b.d)
+    const [best] = list
+    if (!best || best.d >= max) return null
+    const rival = list.find((c) => c.e.name !== best.e.name)
+    if (rival && rival.d - best.d < AMBIGUOUS_GAP) return null
+    return best
+  }
+
+  // 1) тот же сервер: похожие ники на соседних серверах (VI / IV) друг другу не мешают
+  const exact = server ? pick(cands.filter((c) => c.exact), NAME_MAX) : null
+  // 2) иначе любой сервер, но строго: на случай неверно прочитанного номера
+  const hit = exact ?? pick(cands.filter((c) => !c.exact), NAME_MAX_SOFT)
+
+  console.debug('name match', server, JSON.stringify(
+    [...cands].sort((a, b) => a.d - b.d).slice(0, 3).map((c) => [c.e.name, c.e.server, +c.d.toFixed(2)]),
+  ), '->', hit?.e.name ?? null)
+  return hit?.e ?? null
 }
 
 const isActive = (r) => r.active !== false
 
 const snap = (r) => ({
   name: r.name?.trim() ?? '',
+  server: r.server?.trim() ?? '',
   twin: !!r.twin,
   mainId: r.mainId ?? null,
   active: isActive(r),
@@ -146,22 +177,23 @@ const snap = (r) => ({
 
 export function isDirty(r) {
   const s = snap(r)
-  return s.name !== r.nameInit || s.twin !== !!r.twinInit || s.mainId !== (r.mainInit ?? null) || s.active !== (r.activeInit !== false) || !r.known
+  return s.name !== r.nameInit || s.server !== r.serverInit || s.twin !== !!r.twinInit
+    || s.mainId !== (r.mainInit ?? null) || s.active !== (r.activeInit !== false) || !r.known
 }
 
 export function rememberName(row, force = false) {
-  const { name, twin, mainId, active } = snap(row)
+  const { name, server, twin, mainId, active } = snap(row)
   if (!row.sig || !name) return
   if (!force && !isDirty(row)) return
 
   const sig = fromB64(row.sig)
   const list = nameMemory.value
   let i = list.findIndex((e) => e.id === row.entryId)
-  if (i < 0) i = list.findIndex((e) => e.server === row.server && sigDist(sig, fromB64(e.sig)) < NAME_MAX)
+  if (i < 0) i = list.findIndex((e) => sigDist(sig, fromB64(e.sig)) < NAME_MAX)
 
   const entry = {
     id: i >= 0 ? list[i].id : row.entryId,
-    server: row.server, sig: row.sig, name, twin, mainId, active, t: Date.now(),
+    server, sig: row.sig, name, twin, mainId, active, t: Date.now(),
   }
   if (i >= 0) list[i] = entry
   else list.push(entry)
@@ -169,6 +201,7 @@ export function rememberName(row, force = false) {
   row.entryId = entry.id
   row.known = true
   row.nameInit = name
+  row.serverInit = server
   row.twinInit = twin
   row.mainInit = mainId
   row.activeInit = active
@@ -213,26 +246,49 @@ const STATS = [
 ]
 
 // ===== OCR =====
-const workers = {}
+const POOL = Math.max(2, Math.min(4, (navigator.hardwareConcurrency || 4) - 1))
+const pools = {} // lang -> { workers, idle, queue, created }
 
-async function getWorker(lang = 'rus+eng') {
-  if (!workers[lang]) {
+async function acquire(lang) {
+  const p = (pools[lang] ??= {workers: [], idle: [], queue: [], created: 0})
+  if (p.idle.length) return p.idle.pop()
+  if (p.created < POOL) {
+    p.created++
     const {createWorker} = await import('tesseract.js')
-    workers[lang] = await createWorker(lang)
+    const w = await createWorker(lang)
+    p.workers.push(w)
+    return w
   }
-  return workers[lang]
+  return new Promise((resolve) => p.queue.push(resolve))
+}
+
+function release(lang, w) {
+  const p = pools[lang]
+  const next = p.queue.shift()
+  if (next) next(w)
+  else p.idle.push(w)
 }
 
 export const terminateLegionOcr = async () => {
-  await Promise.all(Object.values(workers).map((w) => w.terminate()))
-  for (const k in workers) delete workers[k]
+  await Promise.all(Object.values(pools).flatMap((p) => p.workers.map((w) => w.terminate())))
+  for (const k in pools) delete pools[k]
 }
 
 async function read(canvas, whitelist = '', psm = '7', lang = 'rus+eng') {
-  const w = await getWorker(lang)
-  await w.setParameters({tessedit_char_whitelist: whitelist, tessedit_pageseg_mode: psm})
-  const {data} = await w.recognize(canvas)
-  return data.text.trim()
+  const w = await acquire(lang)
+  try {
+    await w.setParameters({tessedit_char_whitelist: whitelist, tessedit_pageseg_mode: psm})
+    const {data} = await w.recognize(canvas)
+    return data.text.trim()
+  } finally {
+    release(lang, w)
+  }
+}
+
+async function readName(canvas) {
+  let raw = await read(canvas)
+  if (mixedScript(raw)) raw = await read(canvas, '', '7', 'eng')
+  return cleanName(raw) || raw.trim()
 }
 
 // ===== Изображения: кропы, подписи, поиск карточек =====
@@ -353,10 +409,10 @@ export function parseAmount(text) {
 }
 
 // голосование: достаточно двух одинаковых чтений; при ничьей берём самое длинное
-async function readVote(bmp, s, rect, whitelist) {
+async function readVote(bmp, s, rect, whitelist, K = 3) {
   const votes = new Map()
   for (const [bin, psm] of [[null, '7'], [140, '7'], [140, '8']]) {
-    const t = (await read(crop(bmp, s, rect, {bin}), whitelist, psm)).replace(/\s/g, '')
+    const t = (await read(crop(bmp, s, rect, {bin, K}), whitelist, psm)).replace(/\s/g, '')
     if (!t) continue
     const n = (votes.get(t) ?? 0) + 1
     votes.set(t, n)
@@ -391,38 +447,29 @@ export async function parseLegionPage(file, {onProgress = () => {}} = {}) {
 
     const tag = await read(crop(bmp, s, r(150, 5, ns - 150, 52)), 'EUR-S0123456789')
     tick()
-
-    const tm = /([A-Z]{3})?\W*S?(\d{3})/.exec(tag)
-    const server = tm ? `${tm[1] ?? 'EUR'}-S${tm[2]}` : ''
+    const server = parseServer(tag)
 
     const nameCrop = r(ns, 8, 835 - ns, 46)
     const nameCanvas = crop(bmp, s, nameCrop, {K: 4, bin: 120})
     const sig = signature(crop(bmp, s, r(ns, 8, SIG_PX, 46), {K: 4, bin: 120}))
-
     const hit = findName(server, sig)
-
-    let name
-    if (hit) {
-      name = hit.name
-    } else {
-      let nameRaw = await read(nameCanvas)
-      if (mixedScript(nameRaw)) nameRaw = await read(nameCanvas, '', '7', 'eng')
-      name = cleanName(nameRaw) || nameRaw.trim()
-    }
-    tick()
 
     const ie = iconEnd(img, s, top)
     const cx = ie != null ? ie + 6 : 890
-    const contributionRaw = await read(crop(bmp, s, r(cx, 5, 1030 - cx, 52)), '0123456789,.KMКМ')
-    tick()
+    const tracked = (p) => p.then((v) => { tick(); return v })
 
-    const rankRaw = await readVote(bmp, s, r(70, 8, 70, 46), '0123456789')
-    tick()
+    const [name, contributionRaw, rankRaw, ...stats] = await Promise.all([
+      tracked(hit ? Promise.resolve(hit.name) : readName(nameCanvas)),
+      tracked(read(crop(bmp, s, r(cx, 5, 1030 - cx, 52)), '0123456789,.KMКМ')),
+      tracked(read(crop(bmp, s, r(70, 8, 70, 46)), '0123456789')),
+      ...STATS.map((st) => tracked(readVote(bmp, s, r(st.x + 58, st.y - 26, 120, 52), '0123456789:'))),
+    ])
 
     const row = {
       rank: null,
       ocrRank: /^\d{1,3}$/.test(rankRaw) ? Number(rankRaw) : null,
-      server,
+      server: server || hit?.server || '',
+      serverInit: hit?.server ?? server,
       name,
       nameInit: name,
       entryId: hit?.id ?? newId(),
@@ -440,10 +487,7 @@ export async function parseLegionPage(file, {onProgress = () => {}} = {}) {
       contributionRaw,
     }
 
-    for (const st of STATS) {
-      row[st.key] = await readVote(bmp, s, r(st.x + 58, st.y - 26, 120, 52), '0123456789:')
-      tick()
-    }
+    STATS.forEach((st, i) => { row[st.key] = stats[i] })
     rows.push(row)
   }
 
@@ -593,4 +637,9 @@ export function importSettings(text) {
     if (e?.mainId) e.mainId = idMap.get(e.mainId) ?? e.mainId
   }
   return { added, updated, columns: Array.isArray(data.columns) ? data.columns : null, export: data.export ?? null }
+}
+
+export async function warmUpOcr(lang = 'rus+eng') {
+  const ws = await Promise.all(Array.from({length: POOL}, () => acquire(lang)))
+  ws.forEach((w) => release(lang, w))
 }

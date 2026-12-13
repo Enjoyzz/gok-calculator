@@ -14,9 +14,9 @@ import {
   mergePages,
   nameMemory,
   parseLegionPage,
-  saveChanges,
+  saveChanges, terminateLegionOcr,
   toCsv,
-  toTsv,
+  toTsv, warmUpOcr,
 } from '@/composable/useLegionImport.js'
 import {driveEnabled, driveRead, driveWrite, preloadGsi} from '@/composable/useGoogleDrive.js'
 import iMdiCheck from '~icons/mdi/check-circle-outline'
@@ -225,6 +225,8 @@ async function syncDrive() {
 onMounted(() => {
   if (driveEnabled && driveUsed.value) preloadGsi()
 })
+
+onUnmounted(terminateLegionOcr)
 </script>
 
 <template>
@@ -261,7 +263,7 @@ onMounted(() => {
     <v-card-text>
       <div class="d-flex flex-wrap align-center ga-3 mb-3">
 
-        <v-btn variant="tonal" :loading="loading" @click="input.click()">
+        <v-btn variant="tonal" :loading="loading"  @click="warmUpOcr(); input.click()">
           Загрузить скриншоты
         </v-btn>
 
@@ -509,7 +511,7 @@ onMounted(() => {
           <div class="d-flex ga-1 mb-1">
             <v-chip v-if="!item.known" size="x-small" color="warning" variant="flat">новый</v-chip>
             <v-chip v-if="item.twin" size="x-small" color="primary" variant="tonal">твин</v-chip>
-            <v-chip v-if="isDirty(item)" size="x-small" variant="outlined">изменён</v-chip>
+            <v-chip v-if="item.known && isDirty(item)" size="x-small" variant="outlined">изменён</v-chip>
           </div>
         </div>
       </template>
