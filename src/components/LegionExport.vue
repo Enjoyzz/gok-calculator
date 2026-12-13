@@ -14,9 +14,9 @@ import {
   mergePages,
   nameMemory,
   parseLegionPage,
-  saveChanges,
+  saveChanges, terminateLegionOcr,
   toCsv,
-  toTsv,
+  toTsv, warmUpOcr,
 } from '@/composable/useLegionImport.js'
 import {driveEnabled, driveRead, driveWrite, preloadGsi} from '@/composable/useGoogleDrive.js'
 import iMdiCheck from '~icons/mdi/check-circle-outline'
@@ -225,6 +225,8 @@ async function syncDrive() {
 onMounted(() => {
   if (driveEnabled && driveUsed.value) preloadGsi()
 })
+
+onUnmounted(terminateLegionOcr)
 </script>
 
 <template>
@@ -261,7 +263,7 @@ onMounted(() => {
     <v-card-text>
       <div class="d-flex flex-wrap align-center ga-3 mb-3">
 
-        <v-btn variant="tonal" :loading="loading" @click="input.click()">
+        <v-btn variant="tonal" :loading="loading"  @click="warmUpOcr(); input.click()">
           Загрузить скриншоты
         </v-btn>
 

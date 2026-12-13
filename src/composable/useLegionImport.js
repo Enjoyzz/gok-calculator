@@ -234,26 +234,49 @@ const STATS = [
 ]
 
 // ===== OCR =====
-const workers = {}
+const POOL = Math.max(2, Math.min(4, (navigator.hardwareConcurrency || 4) - 1))
+const pools = {} // lang -> { workers, idle, queue, created }
 
-async function getWorker(lang = 'rus+eng') {
-  if (!workers[lang]) {
+async function acquire(lang) {
+  const p = (pools[lang] ??= {workers: [], idle: [], queue: [], created: 0})
+  if (p.idle.length) return p.idle.pop()
+  if (p.created < POOL) {
+    p.created++
     const {createWorker} = await import('tesseract.js')
-    workers[lang] = await createWorker(lang)
+    const w = await createWorker(lang)
+    p.workers.push(w)
+    return w
   }
-  return workers[lang]
+  return new Promise((resolve) => p.queue.push(resolve))
+}
+
+function release(lang, w) {
+  const p = pools[lang]
+  const next = p.queue.shift()
+  if (next) next(w)
+  else p.idle.push(w)
 }
 
 export const terminateLegionOcr = async () => {
-  await Promise.all(Object.values(workers).map((w) => w.terminate()))
-  for (const k in workers) delete workers[k]
+  await Promise.all(Object.values(pools).flatMap((p) => p.workers.map((w) => w.terminate())))
+  for (const k in pools) delete pools[k]
 }
 
 async function read(canvas, whitelist = '', psm = '7', lang = 'rus+eng') {
-  const w = await getWorker(lang)
-  await w.setParameters({tessedit_char_whitelist: whitelist, tessedit_pageseg_mode: psm})
-  const {data} = await w.recognize(canvas)
-  return data.text.trim()
+  const w = await acquire(lang)
+  try {
+    await w.setParameters({tessedit_char_whitelist: whitelist, tessedit_pageseg_mode: psm})
+    const {data} = await w.recognize(canvas)
+    return data.text.trim()
+  } finally {
+    release(lang, w)
+  }
+}
+
+async function readName(canvas) {
+  let raw = await read(canvas)
+  if (mixedScript(raw)) raw = await read(canvas, '', '7', 'eng')
+  return cleanName(raw) || raw.trim()
 }
 
 // ===== Изображения: кропы, подписи, поиск карточек =====
@@ -412,33 +435,23 @@ export async function parseLegionPage(file, {onProgress = () => {}} = {}) {
 
     const tag = await read(crop(bmp, s, r(150, 5, ns - 150, 52)), 'EUR-S0123456789')
     tick()
-
     const server = parseServer(tag)
-    console.debug('tag', JSON.stringify(tag), '->', server)
 
     const nameCrop = r(ns, 8, 835 - ns, 46)
     const nameCanvas = crop(bmp, s, nameCrop, {K: 4, bin: 120})
     const sig = signature(crop(bmp, s, r(ns, 8, SIG_PX, 46), {K: 4, bin: 120}))
-
     const hit = findName(server, sig)
-
-    let name
-    if (hit) {
-      name = hit.name
-    } else {
-      let nameRaw = await read(nameCanvas)
-      if (mixedScript(nameRaw)) nameRaw = await read(nameCanvas, '', '7', 'eng')
-      name = cleanName(nameRaw) || nameRaw.trim()
-    }
-    tick()
 
     const ie = iconEnd(img, s, top)
     const cx = ie != null ? ie + 6 : 890
-    const contributionRaw = await read(crop(bmp, s, r(cx, 5, 1030 - cx, 52)), '0123456789,.KMКМ')
-    tick()
+    const tracked = (p) => p.then((v) => { tick(); return v })
 
-    const rankRaw = await readVote(bmp, s, r(70, 8, 70, 46), '0123456789')
-    tick()
+    const [name, contributionRaw, rankRaw, ...stats] = await Promise.all([
+      tracked(hit ? Promise.resolve(hit.name) : readName(nameCanvas)),
+      tracked(read(crop(bmp, s, r(cx, 5, 1030 - cx, 52)), '0123456789,.KMКМ')),
+      tracked(read(crop(bmp, s, r(70, 8, 70, 46)), '0123456789')),
+      ...STATS.map((st) => tracked(readVote(bmp, s, r(st.x + 58, st.y - 26, 120, 52), '0123456789:'))),
+    ])
 
     const row = {
       rank: null,
@@ -462,10 +475,7 @@ export async function parseLegionPage(file, {onProgress = () => {}} = {}) {
       contributionRaw,
     }
 
-    for (const st of STATS) {
-      row[st.key] = await readVote(bmp, s, r(st.x + 58, st.y - 26, 120, 52), '0123456789:')
-      tick()
-    }
+    STATS.forEach((st, i) => { row[st.key] = stats[i] })
     rows.push(row)
   }
 
@@ -615,4 +625,9 @@ export function importSettings(text) {
     if (e?.mainId) e.mainId = idMap.get(e.mainId) ?? e.mainId
   }
   return { added, updated, columns: Array.isArray(data.columns) ? data.columns : null, export: data.export ?? null }
+}
+
+export async function warmUpOcr(lang = 'rus+eng') {
+  const ws = await Promise.all(Array.from({length: POOL}, () => acquire(lang)))
+  ws.forEach((w) => release(lang, w))
 }
