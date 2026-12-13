@@ -146,7 +146,7 @@ const snap = (r) => ({
 
 export function isDirty(r) {
   const s = snap(r)
-  return s.name !== r.nameInit || s.twin !== !!r.twinInit || s.mainId !== (r.mainInit ?? null) || s.active !== (r.activeInit !== false)
+  return s.name !== r.nameInit || s.twin !== !!r.twinInit || s.mainId !== (r.mainInit ?? null) || s.active !== (r.activeInit !== false) || !r.known
 }
 
 export function rememberName(row, force = false) {
