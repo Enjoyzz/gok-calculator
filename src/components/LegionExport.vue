@@ -190,11 +190,13 @@ async function loadSettings(e) {
   e.target.value = ''
   if (!file) return
   try {
+    const text = await file.text()
     const {added, updated, columns, export: exp2} = importSettings(text)
     if (columns) for (const c of headers) if (!c.readonly) selected[c.key] = columns.includes(c.key)
     applyExportOpts(exp2)
     snack.value = {show: true, text: `Ников добавлено: ${added}, обновлено: ${updated}`}
-  } catch {
+  } catch (err) {
+    console.error(err)
     snack.value = {show: true, text: 'Неверный файл настроек'}
   }
 }
