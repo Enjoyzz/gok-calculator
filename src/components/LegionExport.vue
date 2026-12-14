@@ -15,6 +15,7 @@ import {
   nameMemory,
   parseLegionPage,
   saveChanges, terminateLegionOcr,
+  clearNameMemory, resetExportOpts,
   toCsv,
   toTsv, warmUpOcr,
 } from '@/composable/useLegionImport.js'
@@ -31,6 +32,8 @@ import iMdiInformation from '~icons/mdi/information'
 import iMdiImport from '~icons/mdi/import'
 import iMdiExport from '~icons/mdi/export'
 import iMdiGoogleDrive from '~icons/mdi/google-drive'
+import iMdiRestore from '~icons/mdi/restore'
+import iMdiDeleteOutline from '~icons/mdi/delete-outline'
 
 const plainCols = COLUMNS.filter((c) => !['name', 'main', 'status', 'active'].includes(c.key))
 const TWIN = '__twin__'
@@ -42,6 +45,8 @@ const {copy, copied} = useClipboard()
 
 const syncing = ref(false)
 const driveUsed = useLocalStorage('legion-drive-used', false)
+
+const confirmClear = ref(false)
 
 const input = ref(null)
 const loading = ref(false)
@@ -222,6 +227,26 @@ async function syncDrive() {
   }
 }
 
+function resetSettings() {
+  resetExportOpts()
+  for (const c of headers) selected[c.key] = !!c.export
+  snack.value = {show: true, text: 'Настройки экспорта сброшены'}
+}
+
+async function doClearMemory() {
+  clearNameMemory()
+  rows.value.forEach((r) => { r.known = false }) // строки в таблице снова можно сохранить как новые
+  confirmClear.value = false
+  if (driveEnabled && driveUsed.value) {
+    try {
+      await driveWrite(exportSettings({columns: selectedColumns.value, export: exportOpts.value}))
+    } catch (e) {
+      console.error(e)
+    }
+  }
+  snack.value = {show: true, text: 'Память ников очищена'}
+}
+
 onMounted(() => {
   if (driveEnabled && driveUsed.value) preloadGsi()
 })
@@ -350,6 +375,14 @@ onUnmounted(terminateLegionOcr)
                   </div>
                 </template>
               </v-list-item>
+              <v-divider />
+              <v-list-item :prepend-icon="iMdiRestore" title="Сбросить настройки экспорта" @click="resetSettings" />
+              <v-list-item
+                :prepend-icon="iMdiDeleteOutline"
+                title="Очистить память ников"
+                base-color="error"
+                @click="confirmClear = true"
+              />
             </v-list>
           </v-sheet>
 
@@ -552,5 +585,22 @@ onUnmounted(terminateLegionOcr)
         </tr>
       </template>
     </v-data-table>
+
+    <v-dialog v-model="confirmClear" max-width="420">
+      <v-card>
+        <v-card-title>Очистить память ников?</v-card-title>
+        <v-card-text>
+          Будут удалены {{ nameMemory.length }} запомненных ников вместе с твинами и отметками «активный».
+          Если вы пользуетесь синхронизацией, запись на Google Диске тоже будет очищена.
+          Сначала можно сохранить настройки в файл.
+        </v-card-text>
+        <v-card-actions>
+          <v-btn @click="saveSettings">Скачать файл</v-btn>
+          <v-spacer />
+          <v-btn @click="confirmClear = false">Отмена</v-btn>
+          <v-btn color="error" variant="flat" @click="doClearMemory">Очистить</v-btn>
+        </v-card-actions>
+      </v-card>
+    </v-dialog>
   </v-card>
 </template>

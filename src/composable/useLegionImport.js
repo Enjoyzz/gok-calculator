@@ -631,3 +631,18 @@ export async function warmUpOcr(lang = 'rus+eng') {
   const ws = await Promise.all(Array.from({length: POOL}, () => acquire(lang)))
   ws.forEach((w) => release(lang, w))
 }
+
+export function resetExportOpts() {
+  applying = true
+  try {
+    // t = сейчас, чтобы сброс считался самым свежим и при синхронизации перезаписал Диск
+    exportOpts.value = {
+      mode: 'split', sumKeys: ['contribution'], sep: ', ',
+      listNames: false, copyHeader: true, legionSize: 0, t: Date.now(),
+    }
+  } finally {
+    applying = false
+  }
+}
+
+export const clearNameMemory = () => { nameMemory.value = [] }
