@@ -6,7 +6,7 @@ const SIG_W = 128, SIG_H = 16
 const SIG_PX = 300                 // ширина участка ника для подписи (координаты 1080)
 const SHIFT = 2                    // допуск сдвига в колонках
 const NAME_MAX = 0.45              // подберите по console.debug
-const NAME_MAX_SOFT = 0.25         // порог для записей с другим сервером (ошибка OCR сервера): картинка почти идентична
+const NAME_MAX_SAME = 0.2 // при сохранении склеиваем записи только на одном сервере и с почти идентичной картинкой
 const AMBIGUOUS_GAP = 0.1          // два разных имени ближе этого — не угадываем
 
 const REF_W = 1080
@@ -139,29 +139,17 @@ function parseServer(tag) {
 }
 
 function findName(server, sig) {
-  const cands = nameMemory.value.map((e) => ({
-    e,
-    d: sigDist(sig, fromB64(e.sig)),
-    exact: e.server === server,
-  }))
+  if (!server) return null
+  const cands = nameMemory.value
+    .filter((e) => e.server === server)
+    .map((e) => ({e, d: sigDist(sig, fromB64(e.sig))}))
+    .sort((a, b) => a.d - b.d)
 
-  const pick = (list, max) => {
-    list.sort((a, b) => a.d - b.d)
-    const [best] = list
-    if (!best || best.d >= max) return null
-    const rival = list.find((c) => c.e.name !== best.e.name)
-    if (rival && rival.d - best.d < AMBIGUOUS_GAP) return null
-    return best
-  }
+  const [best] = cands
+  const rival = best && cands.find((c) => c.e.name !== best.e.name)
+  const hit = best && best.d < NAME_MAX && !(rival && rival.d - best.d < AMBIGUOUS_GAP) ? best : null
 
-  // 1) тот же сервер: похожие ники на соседних серверах (VI / IV) друг другу не мешают
-  const exact = server ? pick(cands.filter((c) => c.exact), NAME_MAX) : null
-  // 2) иначе любой сервер, но строго: на случай неверно прочитанного номера
-  const hit = exact ?? pick(cands.filter((c) => !c.exact), NAME_MAX_SOFT)
-
-  console.debug('name match', server, JSON.stringify(
-    [...cands].sort((a, b) => a.d - b.d).slice(0, 3).map((c) => [c.e.name, c.e.server, +c.d.toFixed(2)]),
-  ), '->', hit?.e.name ?? null)
+  console.debug('name match', server, JSON.stringify(cands.slice(0, 3).map((c) => [c.e.name, +c.d.toFixed(2)])), '->', hit?.e.name ?? null)
   return hit?.e ?? null
 }
 
@@ -189,7 +177,7 @@ export function rememberName(row, force = false) {
   const sig = fromB64(row.sig)
   const list = nameMemory.value
   let i = list.findIndex((e) => e.id === row.entryId)
-  if (i < 0) i = list.findIndex((e) => sigDist(sig, fromB64(e.sig)) < NAME_MAX)
+  if (i < 0) i = list.findIndex((e) => e.server === server && sigDist(sig, fromB64(e.sig)) < NAME_MAX_SAME)
 
   const entry = {
     id: i >= 0 ? list[i].id : row.entryId,
