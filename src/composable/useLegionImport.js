@@ -1,6 +1,8 @@
 import {useLocalStorage} from '@vueuse/core'
 import { watch } from 'vue'
 import {cutCard, findCards, iconEnd, nameStart} from '@/composable/legionCards.js'
+import {cleanName, mixedScript, parseAmount, parseServer} from '@/composable/legionParse.js'
+export {mergePages, parseAmount} from '@/composable/legionParse.js'
 
 // ===== Константы =====
 const SIG_W = 128, SIG_H = 16
@@ -127,39 +129,6 @@ function serverClose(a, b) {
   return diff <= 1
 }
 
-// метка "[EUR-S666]": OCR путает "EUR"→"10", "S"→"5"/"S5", "]"→"1". Сервер берём после дефиса
-function parseServer(tag) {
-  const t = tag.replace(/\s+/g, '')
-  const dash = t.lastIndexOf('-')
-  let region = 'EUR', rest
-  if (dash >= 0) {
-    region = /[A-Z]{3}/.exec(t.slice(0, dash))?.[0] ?? 'EUR'
-    rest = t.slice(dash + 1)
-  } else { // дефис потерян: ищем после букв региона
-    const at = t.search(/[A-Z]{3}/)
-    if (at >= 0) region = t.slice(at, at + 3)
-    rest = at >= 0 ? t.slice(at + 3) : t
-  }
-
-  const hasS = /S/.test(rest)
-  const d = rest.replace(/\D/g, '')
-  if (d.length < 3) return ''
-
-  let main
-  if (d.length === 3) main = d
-  else if (d.length === 4) main = !hasS && d[0] === '5' ? d.slice(1) : d.slice(0, 3) // "S"→"5" в начале либо "]"→"1" в конце
-  else main = d.slice(d.length - 4, d.length - 1) // лишняя цифра в начале и "1" от скобки в конце
-
-  // если трёхзначное окно совпадает с уже известным сервером, а основной вариант нет, берём известное
-  const known = new Set(nameMemory.value.map((e) => /\d+/.exec(e.server)?.[0]).filter(Boolean))
-  let pick = main
-  if (!known.has(main)) {
-    for (let i = 0; i + 3 <= d.length; i++) {
-      if (known.has(d.slice(i, i + 3))) { pick = d.slice(i, i + 3); break }
-    }
-  }
-  return `${region}-S${pick}`
-}
 
 async function readServerTag(cv, ns) {
   // 1) три цифры сервера: после нормализации они стоят на одном месте у любого устройства
@@ -377,19 +346,6 @@ async function readVote(src, rect, whitelist, K = 3) {
   return [...votes].sort((a, b) => b[1] - a[1] || b[0].length - a[0].length)[0]?.[0] ?? ''
 }
 
-// ===== Вспомогательные функции =====
-function cleanName(raw) {
-  const m = JUNK.exec(raw)
-  return (m ? raw.slice(0, m.index) : raw).trim()
-}
-
-const mixedScript = (s) => s.split(/\s+/).some((w) => /\d/.test(w) && /[а-яё]/i.test(w))
-
-export function parseAmount(text) {
-  const m = /(\d+(?:[.,]\d+)?)\s*([KkMmTtКкМмТт])?/.exec(text || '')
-  if (!m) return null
-  return Math.round(parseFloat(m[1].replace(',', '.')) * (MULT[(m[2] || '').toUpperCase()] ?? 1))
-}
 
 // ===== Разбор страницы =====
 export async function parseLegionPage(file, {onProgress = () => {}} = {}) {
@@ -460,41 +416,6 @@ export async function parseLegionPage(file, {onProgress = () => {}} = {}) {
 
   console.debug('page', file.name, rows.map((r) => r.ocrRank ?? '?'))
   return rows
-}
-
-// ===== Склейка страниц =====
-function fixRank(n, max) {
-  if (n == null || !max || n <= max) return n
-  const d = Number(String(n).slice(1)) // 131 -> 31
-  return d >= 1 && d <= max ? d : null
-}
-
-// уверенное чтение: одно и то же начальное место у ≥3 карточек; иначе берём ожидаемое по порядку
-function pageBase(rows, expected, max) {
-  const votes = new Map()
-  rows.forEach((r, i) => {
-    const n = fixRank(r.ocrRank, max)
-    if (n == null) return
-    const b = n - i
-    if (b >= 1 && (!max || b + rows.length - 1 <= max)) votes.set(b, (votes.get(b) ?? 0) + 1)
-  })
-  const [b, v] = [...votes].sort((a, c) => c[1] - a[1])[0] ?? []
-  console.debug('page base', {expected, voted: b, votes: v})
-  return v >= 3 ? b : expected
-}
-
-// страницы по порядку прокрутки; дубли на пересечении отбрасываются по месту
-export function mergePages(pages, max = 0) {
-  const byRank = new Map()
-  let next = 1
-  for (const rows of pages) {
-    if (!rows.length) continue
-    const base = pageBase(rows, next, max)
-    rows.forEach((r, i) => { r.rank = base + i })
-    next = base + rows.length
-    for (const r of rows) if (!byRank.has(r.rank)) byRank.set(r.rank, r)
-  }
-  return [...byRank.values()].sort((a, b) => a.rank - b.rank)
 }
 
 // ===== Экспорт =====
