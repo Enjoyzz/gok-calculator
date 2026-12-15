@@ -20,7 +20,7 @@ export default defineConfig({
     environment: 'happy-dom',
     globals: true,
     include: ['tests/unit/**'],
-    exclude: ['./tests/unit/setup.js'],
+    exclude: ['./tests/unit/setup.js', './tests/unit/composable/helpers/**', './tests/unit/README.md'],
     outputFile: './test-results/vitest-results.json',
     setupFiles: ['./tests/unit/setup.js'],
     coverage: {
