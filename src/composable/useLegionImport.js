@@ -237,12 +237,12 @@ export const COLUMNS = [
   {key: 'name', title: 'Игрок', export: true, readonly: true},
   {key: 'main', title: 'Основной ник', export: false, readonly: false},
   {key: 'contribution', title: 'Взнос', export: true, readonly: true, sum: true},
-  {key: 'helmet', title: 'Кол-во подборов', export: false, readonly: false, sum: true},
-  {key: 'hammer', title: 'Кол-во взносов', export: false, readonly: false, sum: true},
+  {key: 'helmet', title: 'Кол-во подборов', export: true, readonly: false, sum: true},
+  {key: 'hammer', title: 'Кол-во взносов', export: true, readonly: false, sum: true},
   {key: 'spears', title: 'Атака питона', export: true, readonly: true, sum: true},
-  {key: 'quill', title: 'Сбор снарядов', export: false, readonly: false},
-  {key: 'scroll', title: 'Задания в хребте', export: false, readonly: false, sum: true},
+  {key: 'scroll', title: 'Задания в хребте', export: true, readonly: false, sum: true},
   {key: 'handshake', title: 'Помощь легиону (Мораль)', export: true, readonly: false, sum: true},
+  {key: 'quill', title: 'Сбор снарядов', export: true, readonly: false},
 ]
 
 const STATS = [
