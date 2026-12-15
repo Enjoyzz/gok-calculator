@@ -127,7 +127,7 @@ function serverClose(a, b) {
   return diff <= 1
 }
 
-// метка "[EUR-S671]": OCR путает "EUR"→"10", "S"→"5", "]"→"1". Сервер берём после дефиса
+// метка "[EUR-S666]": OCR путает "EUR"→"10", "S"→"5"/"S5", "]"→"1". Сервер берём после дефиса
 function parseServer(tag) {
   const t = tag.replace(/\s+/g, '')
   const dash = t.lastIndexOf('-')
@@ -140,12 +140,36 @@ function parseServer(tag) {
     if (at >= 0) region = t.slice(at, at + 3)
     rest = at >= 0 ? t.slice(at + 3) : t
   }
-  let digits = rest.replace(/\D/g, '')
-  if (!/S/.test(rest) && digits.length >= 4 && digits[0] === '5') digits = digits.slice(1) // S прочиталась как 5
-  return digits.length >= 3 ? `${region}-S${digits.slice(0, 3)}` : ''
+
+  const hasS = /S/.test(rest)
+  const d = rest.replace(/\D/g, '')
+  if (d.length < 3) return ''
+
+  let main
+  if (d.length === 3) main = d
+  else if (d.length === 4) main = !hasS && d[0] === '5' ? d.slice(1) : d.slice(0, 3) // "S"→"5" в начале либо "]"→"1" в конце
+  else main = d.slice(d.length - 4, d.length - 1) // лишняя цифра в начале и "1" от скобки в конце
+
+  // если трёхзначное окно совпадает с уже известным сервером, а основной вариант нет, берём известное
+  const known = new Set(nameMemory.value.map((e) => /\d+/.exec(e.server)?.[0]).filter(Boolean))
+  let pick = main
+  if (!known.has(main)) {
+    for (let i = 0; i + 3 <= d.length; i++) {
+      if (known.has(d.slice(i, i + 3))) { pick = d.slice(i, i + 3); break }
+    }
+  }
+  return `${region}-S${pick}`
 }
 
 async function readServerTag(cv, ns) {
+  // 1) три цифры сервера: после нормализации они стоят на одном месте у любого устройства
+  const d = (await read(crop(cv, [216, 5, 63, 52]), '0123456789')).replace(/\D/g, '')
+  if (d.length === 3) {
+    console.debug('server digits', d)
+    return `EUR-S${d}`
+  }
+
+  // 2) запасной путь: вся метка с разбором parseServer
   const attempts = [
     () => read(crop(cv, [108, 5, ns - 108, 52]), 'EUR-S0123456789'),
     () => readVote(cv, [108, 5, 182, 52], 'EUR-S0123456789', 4),
