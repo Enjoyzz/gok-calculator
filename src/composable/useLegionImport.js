@@ -127,12 +127,37 @@ function serverClose(a, b) {
   return diff <= 1
 }
 
+// метка "[EUR-S671]": OCR путает "EUR"→"10", "S"→"5", "]"→"1". Сервер берём после дефиса
 function parseServer(tag) {
-  const m = /^\W*(?:([A-Z]{3})\W*)?(S)?(\d+)/.exec(tag)
-  if (!m) return ''
-  let digits = m[3]
-  if (!m[2] && digits.length >= 4 && digits[0] === '5') digits = digits.slice(1) // S прочиталась как 5
-  return digits.length >= 3 ? `${m[1] ?? 'EUR'}-S${digits.slice(0, 3)}` : ''
+  const t = tag.replace(/\s+/g, '')
+  const dash = t.lastIndexOf('-')
+  let region = 'EUR', rest
+  if (dash >= 0) {
+    region = /[A-Z]{3}/.exec(t.slice(0, dash))?.[0] ?? 'EUR'
+    rest = t.slice(dash + 1)
+  } else { // дефис потерян: ищем после букв региона
+    const at = t.search(/[A-Z]{3}/)
+    if (at >= 0) region = t.slice(at, at + 3)
+    rest = at >= 0 ? t.slice(at + 3) : t
+  }
+  let digits = rest.replace(/\D/g, '')
+  if (!/S/.test(rest) && digits.length >= 4 && digits[0] === '5') digits = digits.slice(1) // S прочиталась как 5
+  return digits.length >= 3 ? `${region}-S${digits.slice(0, 3)}` : ''
+}
+
+async function readServerTag(cv, ns) {
+  const attempts = [
+    () => read(crop(cv, [108, 5, ns - 108, 52]), 'EUR-S0123456789'),
+    () => readVote(cv, [108, 5, 182, 52], 'EUR-S0123456789', 4),
+    () => read(crop(cv, [100, 3, 200, 56], {K: 5, bin: 130}), 'EUR-S0123456789'),
+  ]
+  for (const run of attempts) {
+    const tag = await run()
+    const server = parseServer(tag)
+    console.debug('tag', JSON.stringify(tag), '->', server || '(пусто)')
+    if (server) return server
+  }
+  return ''
 }
 
 function findName(server, sig) {
@@ -366,10 +391,9 @@ export async function parseLegionPage(file, {onProgress = () => {}} = {}) {
     const cimg = cv.getContext('2d').getImageData(0, 0, cv.width, cv.height)
     const ns = nameStart(cimg)
 
-    const tag = await read(crop(cv, [108, 5, ns - 108, 52]), 'EUR-S0123456789')
+    const server = await readServerTag(cv, ns)
     tick()
-    const server = parseServer(tag)
-    console.debug('tag', JSON.stringify(tag), '->', server)
+    console.debug('card ns', ns, 'server', server)
 
     const nameCrop = [ns, 8, 793 - ns, 46]
     const nameCanvas = crop(cv, nameCrop, {K: 4, bin: 120})
