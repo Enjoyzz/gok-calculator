@@ -1,5 +1,6 @@
 import {useLocalStorage} from '@vueuse/core'
 import { watch } from 'vue'
+import {cutCard, findCards, iconEnd, nameStart} from '@/composable/legionCards.js'
 
 // ===== Константы =====
 const SIG_W = 128, SIG_H = 16
@@ -8,10 +9,6 @@ const SHIFT = 2                    // допуск сдвига в колонк�
 const NAME_MAX = 0.45              // подберите по console.debug
 const NAME_MAX_SAME = 0.2 // при сохранении склеиваем записи только на одном сервере и с почти идентичной картинкой
 const AMBIGUOUS_GAP = 0.1          // два разных имени ближе этого — не угадываем
-
-const REF_W = 1080
-const CARD_H = 262
-const HEADER_H = 62
 
 // всё, что не буква/цифра/пробел/_ . - ( ), считается началом мусора от тега клана
 const JUNK = /[^\p{L}\d\s_.\-()]/u
@@ -223,14 +220,13 @@ export const COLUMNS = [
   {key: 'handshake', title: 'Помощь легиону (Мораль)', export: true, readonly: false, sum: true},
 ]
 
-// центр иконки в координатах скриншота шириной 1080, смещение от верха карточки
 const STATS = [
-  {key: 'helmet', x: 245, y: 130},
-  {key: 'hammer', x: 510, y: 130},
-  {key: 'spears', x: 773, y: 130},
-  {key: 'quill', x: 245, y: 196},
-  {key: 'scroll', x: 510, y: 196},
-  {key: 'handshake', x: 773, y: 196}
+  {key: 'helmet', x: 203, y: 130},
+  {key: 'hammer', x: 468, y: 130},
+  {key: 'spears', x: 731, y: 130},
+  {key: 'quill', x: 203, y: 196},
+  {key: 'scroll', x: 468, y: 196},
+  {key: 'handshake', x: 731, y: 196},
 ]
 
 // ===== OCR =====
@@ -280,22 +276,21 @@ async function readName(canvas) {
 }
 
 // ===== Изображения: кропы, подписи, поиск карточек =====
-// оригинальный (цветной) кроп для показа
-function thumb(bmp, s, [x, y, w, h]) {
+function thumb(src, [x, y, w, h]) {
   const c = document.createElement('canvas')
   c.width = w
   c.height = h
-  c.getContext('2d').drawImage(bmp, x * s, y * s, w * s, h * s, 0, 0, w, h)
+  c.getContext('2d').drawImage(src, x, y, w, h, 0, 0, w, h)
   return c.toDataURL('image/jpeg', 0.8)
 }
 
-function crop(bmp, s, [x, y, w, h], {K = 3, bin = null, bright = false} = {}) {
+function crop(src, [x, y, w, h], {K = 3, bin = null, bright = false} = {}) {
   const M = 20
   const c = document.createElement('canvas')
   c.width = w * K
   c.height = h * K
   const ctx = c.getContext('2d', {willReadFrequently: true})
-  ctx.drawImage(bmp, x * s, y * s, w * s, h * s, 0, 0, c.width, c.height)
+  ctx.drawImage(src, x, y, w, h, 0, 0, c.width, c.height)
   const im = ctx.getImageData(0, 0, c.width, c.height)
   const d = im.data
   let sum = 0
@@ -321,65 +316,17 @@ function crop(bmp, s, [x, y, w, h], {K = 3, bin = null, bright = false} = {}) {
   return out
 }
 
-// начало ника: сразу после пробела за "]". На разных устройствах это x≈337–343
-function nameStart(img, s, top) {
-  const {data, width: W} = img
-  const lit = (x) => {
-    for (let y = top + 10; y < top + 52; y++) {
-      const i = (Math.round(y * s) * W + Math.round(x * s)) * 4
-      if (data[i] + data[i + 1] + data[i + 2] > 450) return true // светлый текст на тёмной плашке
-    }
-    return false
+// голосование: достаточно двух одинаковых чтений; при ничьей берём самое длинное
+async function readVote(src, rect, whitelist, K = 3) {
+  const votes = new Map()
+  for (const [bin, psm] of [[null, '7'], [140, '7'], [140, '8']]) {
+    const t = (await read(crop(src, rect, {bin, K}), whitelist, psm)).replace(/\s/g, '')
+    if (!t) continue
+    const n = (votes.get(t) ?? 0) + 1
+    votes.set(t, n)
+    if (n >= 2) return t
   }
-  let gap = 0
-  for (let x = 300; x < 380; x++) {
-    if (lit(x)) {
-      if (gap >= 5 && x > 318) return x - 2
-      gap = 0
-    } else gap++
-  }
-  return 340
-}
-
-// правая граница иконки взноса (координаты 1080); иконка цветная, цифры кремовые
-function iconEnd(img, s, top) {
-  const {data, width: W} = img
-  let end = null
-  for (let x = 830; x < 1000; x++) {
-    let hits = 0
-    for (let y = top + 10; y < top + 54; y++) {
-      const i = (Math.round(y * s) * W + Math.round(x * s)) * 4
-      if (Math.max(data[i], data[i + 1], data[i + 2]) - Math.min(data[i], data[i + 1], data[i + 2]) > 80) hits++
-    }
-    if (hits >= 2) end = x
-  }
-  return end
-}
-
-// тёмные плашки заголовков карточек -> верхние y (в px исходника)
-function findCardTops(img, s) {
-  const {data, width: W, height: H} = img
-  const probes = [46, 1030].map((x) => Math.round(x * s))
-  const dark = (y) => probes.some((x) => {
-    const i = (y * W + x) * 4
-    return data[i] + data[i + 1] + data[i + 2] < 300
-  })
-
-  const tops = []
-  let start = null
-  for (let y = Math.round(430 * s); y < H; y++) {
-    if (dark(y)) {
-      if (start === null) start = y
-      continue
-    }
-    if (start !== null) {
-      const len = y - start
-      if (len >= (HEADER_H - 12) * s && len <= (HEADER_H + 18) * s) tops.push(start)
-      start = null
-    }
-  }
-  // карточка должна целиком помещаться над нижней панелью
-  return tops.filter((t) => t + CARD_H * s <= H - 100 * s)
+  return [...votes].sort((a, b) => b[1] - a[1] || b[0].length - a[0].length)[0]?.[0] ?? ''
 }
 
 // ===== Вспомогательные функции =====
@@ -396,61 +343,47 @@ export function parseAmount(text) {
   return Math.round(parseFloat(m[1].replace(',', '.')) * (MULT[(m[2] || '').toUpperCase()] ?? 1))
 }
 
-// голосование: достаточно двух одинаковых чтений; при ничьей берём самое длинное
-async function readVote(bmp, s, rect, whitelist, K = 3) {
-  const votes = new Map()
-  for (const [bin, psm] of [[null, '7'], [140, '7'], [140, '8']]) {
-    const t = (await read(crop(bmp, s, rect, {bin, K}), whitelist, psm)).replace(/\s/g, '')
-    if (!t) continue
-    const n = (votes.get(t) ?? 0) + 1
-    votes.set(t, n)
-    if (n >= 2) return t
-  }
-  return [...votes].sort((a, b) => b[1] - a[1] || b[0].length - a[0].length)[0]?.[0] ?? ''
-}
-
 // ===== Разбор страницы =====
 export async function parseLegionPage(file, {onProgress = () => {}} = {}) {
   const bmp = await createImageBitmap(file)
-  const s = bmp.width / REF_W
 
   const full = document.createElement('canvas')
   full.width = bmp.width
   full.height = bmp.height
   const fctx = full.getContext('2d', {willReadFrequently: true})
   fctx.drawImage(bmp, 0, 0)
-  const img = fctx.getImageData(0, 0, full.width, full.height)
+  const cards = findCards(fctx.getImageData(0, 0, full.width, full.height))
+  console.debug('cards', file.name, `${bmp.width}x${bmp.height}`, cards.map((c) => `${c.x}/${Math.round(c.y)}/${c.s.toFixed(3)}`))
 
-  const tops = findCardTops(img, s)
-  const STEPS = 4 + STATS.length // метка, ник, взнос, место + значения
-  const total = Math.max(1, tops.length * STEPS)
+  const total = Math.max(1, cards.length * (4 + STATS.length))
   let done = 0
-  const tick = () => onProgress(++done / total)
+  const tick = () => onProgress(Math.min(1, ++done / total))
+  const tracked = (p) => p.then((v) => { tick(); return v })
 
   const rows = []
-  for (const topPx of tops) {
-    const top = topPx / s
-    const r = (x, y, w, h) => [x, top + y, w, h]
-    const ns = nameStart(img, s, top)
+  for (const card of cards) {
+    const cv = cutCard(bmp, card) // карточка 996×266, одинаковая на любом устройстве
+    const cimg = cv.getContext('2d').getImageData(0, 0, cv.width, cv.height)
+    const ns = nameStart(cimg)
 
-    const tag = await read(crop(bmp, s, r(150, 5, ns - 150, 52)), 'EUR-S0123456789')
+    const tag = await read(crop(cv, [108, 5, ns - 108, 52]), 'EUR-S0123456789')
     tick()
     const server = parseServer(tag)
+    console.debug('tag', JSON.stringify(tag), '->', server)
 
-    const nameCrop = r(ns, 8, 835 - ns, 46)
-    const nameCanvas = crop(bmp, s, nameCrop, {K: 4, bin: 120})
-    const sig = signature(crop(bmp, s, r(ns, 8, SIG_PX, 46), {K: 4, bin: 120}))
+    const nameCrop = [ns, 8, 793 - ns, 46]
+    const nameCanvas = crop(cv, nameCrop, {K: 4, bin: 120})
+    const sig = signature(crop(cv, [ns, 8, SIG_PX, 46], {K: 4, bin: 120}))
     const hit = findName(server, sig)
 
-    const ie = iconEnd(img, s, top)
-    const cx = ie != null ? ie + 6 : 890
-    const tracked = (p) => p.then((v) => { tick(); return v })
+    const ie = iconEnd(cimg)
+    const cx = ie != null ? ie + 6 : 848
 
     const [name, contributionRaw, rankRaw, ...stats] = await Promise.all([
       tracked(hit ? Promise.resolve(hit.name) : readName(nameCanvas)),
-      tracked(read(crop(bmp, s, r(cx, 5, 1030 - cx, 52)), '0123456789,.KMКМ')),
-      tracked(read(crop(bmp, s, r(70, 8, 70, 46)), '0123456789')),
-      ...STATS.map((st) => tracked(readVote(bmp, s, r(st.x + 58, st.y - 26, 120, 52), '0123456789:'))),
+      tracked(read(crop(cv, [cx, 5, 988 - cx, 52]), '0123456789,.KMКМ')),
+      tracked(read(crop(cv, [28, 8, 70, 46]), '0123456789')),
+      ...STATS.map((st) => tracked(readVote(cv, [st.x + 58, st.y - 26, 120, 52], '0123456789:'))),
     ])
 
     const row = {
@@ -470,11 +403,10 @@ export async function parseLegionPage(file, {onProgress = () => {}} = {}) {
       known: !!hit,
       fresh: !hit,
       sig: toB64(sig),
-      nameImg: thumb(bmp, s, nameCrop),
+      nameImg: thumb(cv, nameCrop),
       contribution: parseAmount(contributionRaw) ?? '',
       contributionRaw,
     }
-
     STATS.forEach((st, i) => { row[st.key] = stats[i] })
     rows.push(row)
   }
