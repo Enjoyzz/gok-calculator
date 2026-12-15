@@ -35,7 +35,7 @@ import iMdiGoogleDrive from '~icons/mdi/google-drive'
 import iMdiRestore from '~icons/mdi/restore'
 import iMdiDeleteOutline from '~icons/mdi/delete-outline'
 
-const plainCols = COLUMNS.filter((c) => !['name', 'main', 'status', 'active'].includes(c.key))
+const plainCols = COLUMNS.filter((c) => !['name', 'main', 'server', 'active'].includes(c.key))
 const TWIN = '__twin__'
 
 const twinTotal = computed(() => rows.value.filter((r) => r.twin).length)
@@ -498,6 +498,7 @@ onUnmounted(terminateLegionOcr)
       items-per-page="-1"
       density="compact"
       striped="odd"
+      height="400"
       fixed-header
       hide-default-footer
     >
@@ -539,13 +540,19 @@ onUnmounted(terminateLegionOcr)
         />
       </template>
 
-      <template #item.status="{ item }">
-        <div style="min-width: 40px">
-          <div class="d-flex ga-1 mb-1">
+      <template #item.server="{ item }">
+        <div style="min-width: 100px">
+          <div class="d-flex ga-1 mt-3">
             <v-chip v-if="!item.known" size="x-small" color="warning" variant="flat">новый</v-chip>
             <v-chip v-if="item.twin" size="x-small" color="primary" variant="tonal">твин</v-chip>
             <v-chip v-if="item.known && isDirty(item)" size="x-small" variant="outlined">изменён</v-chip>
           </div>
+          <v-text-field
+            v-model="item.server"
+            variant="plain"
+            density="compact"
+            hide-details
+          />
         </div>
       </template>
 
