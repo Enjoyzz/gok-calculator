@@ -6,8 +6,10 @@ import {debounce} from '@/utils/debounce.js';
 import {formatLargeNumber} from '@/utils/formatNumbers.js';
 import {useGenerateBadge} from '@/composable/badges.js';
 import ScreenshotImport from "@/components/ScreenshotImport.vue";
+import {useConsortsStore} from '@/stores/consorts.js';
 
 const store = useCharmStore();
+const consortsStore = useConsortsStore();
 
 const input = ref(store.charmValues);
 
@@ -23,7 +25,7 @@ const totals = computed(() => ({
 }));
 
 const total = computed(() =>
-  Object.values(totals.value).reduce((sum, val) => sum + val, 0),
+  Object.values(totals.value).reduce((sum, val) => sum + val, 0) + consortsStore.total,
 );
 
 const saveInputValues = debounce((values) => {
@@ -73,6 +75,10 @@ const generateBadge = (item) => {
               min="0"
               @focus="handleOnFocus"
             ></v-text-field>
+          </v-col>
+
+          <v-col cols="12">
+            <ConsortSummon/>
           </v-col>
 
           <v-col cols="12" md="6" v-for="item in items" :key="item.id">
