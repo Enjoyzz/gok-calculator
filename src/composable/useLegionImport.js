@@ -37,8 +37,8 @@ export const memoryName = (id) => nameMemory.value.find((e) => e.id === id)?.nam
 
 export const exportOpts = useLocalStorage(
   'legion-export-v1',
-  { mode: 'split', sumKeys: ['contribution'], sep: ', ', listNames: false, copyHeader: true, legionSize: 0, t: 0 },
-  { mergeDefaults: true },
+  {mode: 'split', sumKeys: ['contribution'], sep: ', ', listNames: false, copyHeader: true, legionSize: 0, columns: null, t: 0},
+  {mergeDefaults: true},
 )
 
 let applying = false
@@ -47,9 +47,10 @@ watch(
   () => JSON.stringify([
     exportOpts.value.mode, exportOpts.value.sumKeys, exportOpts.value.sep,
     exportOpts.value.listNames, exportOpts.value.copyHeader, exportOpts.value.legionSize,
+    exportOpts.value.columns,
   ]),
   () => { if (!applying) exportOpts.value.t = Date.now() },
-  { flush: 'sync' },
+  {flush: 'sync'},
 )
 
 const MODES = ['split', 'skip', 'merge']
@@ -66,6 +67,10 @@ export function applyExportOpts(o) {
     if (typeof o.listNames === 'boolean') exportOpts.value.listNames = o.listNames
     if (typeof o.copyHeader === 'boolean') exportOpts.value.copyHeader = o.copyHeader
     if (Number.isInteger(o.legionSize) && o.legionSize >= 0 && o.legionSize <= 500) exportOpts.value.legionSize = o.legionSize
+    if (Array.isArray(o.columns)) {
+      const valid = COLUMNS.map((c) => c.key)
+      exportOpts.value.columns = o.columns.filter((k) => valid.includes(k))
+    }
     exportOpts.value.t = Number(o.t)
   } finally {
     applying = false
@@ -524,7 +529,10 @@ export function importSettings(text) {
     const e = nameMemory.value.find((x) => x.id === id)
     if (e?.mainId) e.mainId = idMap.get(e.mainId) ?? e.mainId
   }
-  return { added, updated, columns: Array.isArray(data.columns) ? data.columns : null, export: data.export ?? null }
+
+  const ex = data.export ? {...data.export} : null
+  if (ex && !Array.isArray(ex.columns) && Array.isArray(data.columns)) ex.columns = data.columns
+  return {added, updated, export: ex}
 }
 
 export async function warmUpOcr(lang = 'rus+eng') {
@@ -538,7 +546,7 @@ export function resetExportOpts() {
     // t = сейчас, чтобы сброс считался самым свежим и при синхронизации перезаписал Диск
     exportOpts.value = {
       mode: 'split', sumKeys: ['contribution'], sep: ', ',
-      listNames: false, copyHeader: true, legionSize: 0, t: Date.now(),
+      listNames: false, copyHeader: true, legionSize: 0, columns: null, t: Date.now(),
     }
   } finally {
     applying = false

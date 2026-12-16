@@ -53,6 +53,19 @@ const loading = ref(false)
 const progress = ref(0)
 const rows = ref([])
 
+const defaultColumns = COLUMNS.filter((c) => c.export).map((c) => c.key)
+const requiredColumns = COLUMNS.filter((c) => c.readonly && c.export).map((c) => c.key)
+
+// выбор колонок хранится в exportOpts: сохраняется в браузере и синхронизируется вместе с остальными настройками
+const selectedColumns = computed(() => [...new Set([...(exportOpts.value.columns ?? defaultColumns), ...requiredColumns])])
+const isSelected = (key) => selectedColumns.value.includes(key)
+
+function setSelected(key, on) {
+  const cur = new Set(selectedColumns.value)
+  if (on) cur.add(key)
+  else cur.delete(key)
+  exportOpts.value.columns = COLUMNS.map((c) => c.key).filter((k) => cur.has(k)) // порядок как в таблице
+}
 
 const headers = COLUMNS.map((c) => ({
   title: c.title,
@@ -61,14 +74,6 @@ const headers = COLUMNS.map((c) => ({
   export: c.export,
   readonly: c.readonly
 }))
-
-const selected = reactive(
-  Object.fromEntries(headers.map((c) => [c.key, !!c.export]))
-)
-
-const selectedColumns = computed(() =>
-  headers.filter((c) => selected[c.key]).map((c) => c.key)
-)
 
 const widths = {name: 220, server: 110, contribution: 110}
 
@@ -148,6 +153,7 @@ const rowProps = ({item}) => {
 
 async function onFiles(e) {
   // порядок прокрутки: по времени файла, при равенстве по имени
+  // const files = [...e.target.files]
   const files = [...e.target.files].sort(
     (a, b) => a.lastModified - b.lastModified || a.name.localeCompare(b.name),
   )
@@ -183,7 +189,7 @@ function download() {
 
 function saveSettings() {
   const url = URL.createObjectURL(
-    new Blob([exportSettings({columns: selectedColumns.value, export: exportOpts.value})], {type: 'application/json'})
+    new Blob([exportSettings({export: exportOpts.value})], {type: 'application/json'})
   )
   Object.assign(document.createElement('a'), {href: url, download: 'legion-settings.json'}).click()
   URL.revokeObjectURL(url)
@@ -195,9 +201,8 @@ async function loadSettings(e) {
   if (!file) return
   try {
     const text = await file.text()
-    const {added, updated, columns, export: exp2} = importSettings(text)
-    if (columns) for (const c of headers) if (!c.readonly) selected[c.key] = columns.includes(c.key)
-    applyExportOpts(exp2)
+    const {added, updated, export: remoteOpts} = importSettings(text)
+    applyExportOpts(remoteOpts)
     snack.value = {show: true, text: `Ников добавлено: ${added}, обновлено: ${updated}`}
   } catch (err) {
     console.error(err)
@@ -211,12 +216,11 @@ async function syncDrive() {
     let message = 'Синхронизировано'
     const remote = await driveRead()
     if (remote) {
-      const {added, updated, columns, export: remoteOpts} = importSettings(remote)
-      if (columns) for (const c of headers) if (!c.readonly) selected[c.key] = columns.includes(c.key)
+      const {added, updated, export: remoteOpts} = importSettings(remote)
       applyExportOpts(remoteOpts)
       message = `С Диска: добавлено ${added}, обновлено ${updated}`
     }
-    await driveWrite(exportSettings({columns: selectedColumns.value, export: exportOpts.value}))
+    await driveWrite(exportSettings({export: exportOpts.value}))
     snack.value = {show: true, text: message}
     driveUsed.value = true
   } catch (e) {
@@ -229,7 +233,6 @@ async function syncDrive() {
 
 function resetSettings() {
   resetExportOpts()
-  for (const c of headers) selected[c.key] = !!c.export
   snack.value = {show: true, text: 'Настройки экспорта сброшены'}
 }
 
@@ -239,7 +242,7 @@ async function doClearMemory() {
   confirmClear.value = false
   if (driveEnabled && driveUsed.value) {
     try {
-      await driveWrite(exportSettings({columns: selectedColumns.value, export: exportOpts.value}))
+      await driveWrite(exportSettings({export: exportOpts.value}))
     } catch (e) {
       console.error(e)
     }
@@ -421,11 +424,12 @@ onUnmounted(terminateLegionOcr)
 
               <v-switch
                 v-if="exportOpts.mode === 'split'"
-                v-model="selected.main"
+                :model-value="isSelected('main')"
                 label="Колонка «Основной ник»"
                 color="primary"
                 density="compact"
                 hide-details
+                @update:model-value="(v) => setSelected('main', v)"
               />
 
               <template v-if="exportOpts.mode !== 'split'">
@@ -495,12 +499,13 @@ onUnmounted(terminateLegionOcr)
       :headers="headers"
       :items="tableRows"
       :row-props="rowProps"
+      :height="rows.length > 8 ? '69dvh' : undefined"
       items-per-page="-1"
       density="compact"
-      striped="odd"
-      height="400"
+      hover
       fixed-header
       hide-default-footer
+      class="legion-table"
     >
       <template
         v-for="c in plainCols"
@@ -558,11 +563,12 @@ onUnmounted(terminateLegionOcr)
 
       <template #item.name="{ item }">
         <div style="min-width: 260px">
-          <img v-if="item.nameImg" :src="item.nameImg" style="display: block; max-width: 100%" alt="">
+          <img v-if="item.nameImg" :src="item.nameImg" style="display: block; max-width: 100%;" alt="">
           <v-text-field
             v-model="item.name"
-            variant="plain"
+            variant="outlined"
             density="compact"
+            class="mt-1"
             hide-details
             :append-inner-icon="item.known ? iMdiCheck : undefined"
           />
@@ -575,13 +581,13 @@ onUnmounted(terminateLegionOcr)
             <th>
               <v-checkbox
                 v-if="!['active', 'status'].includes(column.key)"
-                :model-value="selected[column.key] ?? false"
+                :model-value="isSelected(column.key)"
                 :disabled="column.readonly"
                 density="compact"
                 hide-details
                 :true-icon="iMdiCheckboxMarked"
                 :false-icon="iMdiCheckboxBlank"
-                @update:model-value="(v) => (selected[column.key] = v)"
+                @update:model-value="(v) => setSelected(column.key, v)"
               >
                 <template #label>
                   <div class="ps-3 text-body-small">{{ column.title }}</div>
@@ -611,3 +617,19 @@ onUnmounted(terminateLegionOcr)
     </v-dialog>
   </v-card>
 </template>
+
+<style scoped>
+.legion-table :deep(thead th) {
+  background: rgb(var(--v-theme-surface)) !important; /* свой слот #headers: страхуемся, чтобы строки не просвечивали */
+  white-space: nowrap;
+  vertical-align: bottom;
+  border-bottom: 1px solid rgba(var(--v-border-color), var(--v-border-opacity)) !important;
+}
+.legion-table :deep(tbody td) {
+  vertical-align: middle;
+  padding-block: 2px;
+}
+.legion-table :deep(thead .v-label) {
+  opacity: 1; /* подписи в шапке не блёклые */
+}
+</style>
