@@ -499,12 +499,13 @@ onUnmounted(terminateLegionOcr)
       :headers="headers"
       :items="tableRows"
       :row-props="rowProps"
+      :height="rows.length > 8 ? '69dvh' : undefined"
       items-per-page="-1"
       density="compact"
-      striped="odd"
-      height="400"
+      hover
       fixed-header
       hide-default-footer
+      class="legion-table"
     >
       <template
         v-for="c in plainCols"
@@ -562,11 +563,12 @@ onUnmounted(terminateLegionOcr)
 
       <template #item.name="{ item }">
         <div style="min-width: 260px">
-          <img v-if="item.nameImg" :src="item.nameImg" style="display: block; max-width: 100%" alt="">
+          <img v-if="item.nameImg" :src="item.nameImg" style="display: block; max-width: 100%;" alt="">
           <v-text-field
             v-model="item.name"
-            variant="plain"
+            variant="outlined"
             density="compact"
+            class="mt-1"
             hide-details
             :append-inner-icon="item.known ? iMdiCheck : undefined"
           />
@@ -615,3 +617,19 @@ onUnmounted(terminateLegionOcr)
     </v-dialog>
   </v-card>
 </template>
+
+<style scoped>
+.legion-table :deep(thead th) {
+  background: rgb(var(--v-theme-surface)) !important; /* свой слот #headers: страхуемся, чтобы строки не просвечивали */
+  white-space: nowrap;
+  vertical-align: bottom;
+  border-bottom: 1px solid rgba(var(--v-border-color), var(--v-border-opacity)) !important;
+}
+.legion-table :deep(tbody td) {
+  vertical-align: middle;
+  padding-block: 2px;
+}
+.legion-table :deep(thead .v-label) {
+  opacity: 1; /* подписи в шапке не блёклые */
+}
+</style>
