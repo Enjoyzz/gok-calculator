@@ -8,7 +8,7 @@ definePage({
   meta: {
     title: 'Обаяние',
     sidebar: true,
-    groups: ['calc'],
+    groups: ['rates'],
     extendedTitle: 'Калькулятор обаяния',
     icon: perfumeIcon,
     order: 10,
