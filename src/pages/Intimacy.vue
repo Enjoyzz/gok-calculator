@@ -8,7 +8,7 @@ definePage({
   meta: {
     title: 'Близость',
     sidebar: true,
-    groups: ['calc'],
+    groups: ['rates'],
     extendedTitle: 'Калькулятор близости',
     icon: gemRingIcon,
     order: 20,

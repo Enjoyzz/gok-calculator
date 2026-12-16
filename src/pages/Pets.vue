@@ -10,7 +10,7 @@ definePage({
   meta: {
     title: 'Питомцы',
     sidebar: true,
-    groups: ['calc'],
+    groups: ['rates'],
     extendedTitle: 'Калькулятор для рейтинга боевых питомцев',
     icon: petIcon,
     order: 40,

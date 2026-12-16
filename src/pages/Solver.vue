@@ -9,7 +9,7 @@ definePage({
   meta: {
     title: 'Руны в ЦД',
     sidebar: true,
-    groups: ['calc'],
+    groups: ['tools'],
     extendedTitle: 'Решатель рун в Царстве Душ',
     icon: icon,
     order: 40,

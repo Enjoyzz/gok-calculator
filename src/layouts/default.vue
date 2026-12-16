@@ -43,7 +43,7 @@ const toggleDrawer = () => drawer.value = !drawer.value;
     <v-app-bar :elevation="2" :color="isDarkTheme ? 'blue-grey-darken-4' : 'blue-grey-lighten-5'">
       <template #title>
         <router-link :to="{name: 'Index'}">
-          <v-img :src="logoSrc" alt="Game of Khans" width="200"/>
+          <v-img :src="logoSrc" alt="GoK Calc" width="200"/>
         </router-link>
       </template>
       <template v-slot:prepend v-if="mobile">
