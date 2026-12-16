@@ -9,7 +9,7 @@ definePage({
   meta: {
     title: 'Серебро',
     sidebar: true,
-    groups: ['calc'],
+    groups: ['rates'],
     extendedTitle: 'Калькулятор серебра',
     icon: silverGenIcon,
     order: 30,

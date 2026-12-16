@@ -9,7 +9,7 @@ definePage({
   meta: {
     title: 'Солдаты',
     sidebar: true,
-    groups: ['calc'],
+    groups: ['rates'],
     extendedTitle: 'Калькулятор солдат',
     icon: soldiersGenIcon,
     order: 30,

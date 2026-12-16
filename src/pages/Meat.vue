@@ -8,7 +8,7 @@ definePage({
   meta: {
     title: 'Мясо',
     sidebar: true,
-    groups: ['calc'],
+    groups: ['rates'],
     extendedTitle: 'Калькулятор мяса',
     icon: meatGenIcon,
     order: 30,

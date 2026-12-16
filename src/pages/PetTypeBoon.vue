@@ -8,7 +8,7 @@ definePage({
   meta: {
     title: 'Процветание',
     sidebar: true,
-    groups: ['calc'],
+    groups: ['rates'],
     extendedTitle: 'Калькулятор рейтинга процветания',
     icon: petTypeBoonIcon,
     order: 70,
