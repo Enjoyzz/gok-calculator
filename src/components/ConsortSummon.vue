@@ -4,6 +4,7 @@ import {consortBaseCharm, consorts, regionCharm, regions} from '@/config/consort
 import {useConsortsStore} from '@/stores/consorts.js';
 import iMdiPlus from '~icons/mdi/plus';
 import iMdiClose from '~icons/mdi/close';
+import iMdiSearch from '~icons/mdi/search';
 import unknownAvatar from '@/assets/consorts/spt_200_999.png';
 
 const store = useConsortsStore();
@@ -85,6 +86,7 @@ function submit() {
             auto-select-first
             autocomplete="off"
             persistent-hint
+            :prepend-inner-icon="iMdiSearch"
             :hint="consortId ? 'Обаяние: +' + consortBaseCharm(consortId) : null"
             @update:model-value="onSelect"
           >
