@@ -104,7 +104,7 @@ function submit() {
               density="compact"
               type="number"
               min="0"
-              :label="`Уровень региона «${region.title}»`"
+              :label="`Уровень нравов региона «${region.title}»`"
               variant="outlined"
               class="mt-3"
               persistent-hint
