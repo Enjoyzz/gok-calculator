@@ -10,6 +10,7 @@ const store = useConsortsStore();
 const dialog = ref(false);
 const consortId = ref(null);
 const level = ref(1);
+const counted = ref(true);
 
 const region = computed(() => regions[consorts[consortId.value]?.regionId]);
 const available = computed(() => Object.entries(consorts)
@@ -21,16 +22,17 @@ const validLevel = computed(() => Number.isInteger(level.value) && level.value >
 function open() {
   consortId.value = null;
   level.value = 1;
+  counted.value = true;
   dialog.value = true;
 }
 
 function onSelect(id) {
   consortId.value = id;
-  level.value = store.regionLevels[consorts[id].regionId] ?? 1;
+  if (id) level.value = store.regionLevels[consorts[id].regionId] ?? 1;
 }
 
 function submit() {
-  store.add(consortId.value, level.value);
+  store.add(consortId.value, level.value, counted.value);
   dialog.value = false;
 }
 </script>
@@ -47,7 +49,7 @@ function submit() {
         :key="c.id"
         class="px-0 border-b"
         :title="c.title"
-        :subtitle="`${regions[c.regionId].title}, ур. ${store.regionLevels[c.regionId]}`"
+        :subtitle="`${regions[c.regionId].title}, ур. ${store.regionLevels[c.regionId]}${c.counted ? ' · +1 к количеству наложниц' : ''}`"
       >
         <template #append>
           <b class="mr-2">+{{ c.charm }}</b>
@@ -59,11 +61,13 @@ function submit() {
     <v-dialog v-model="dialog" max-width="420">
       <v-card title="Призыв наложницы">
         <v-card-text>
-          <v-select
+          <v-autocomplete
             :model-value="consortId"
             :items="available"
             label="Наложница"
+            no-data-text="Не найдено"
             variant="outlined"
+            auto-select-first
             @update:model-value="onSelect"
           />
           <template v-if="region">
@@ -73,6 +77,13 @@ function submit() {
               min="0"
               :label="`Уровень региона «${region.title}»`"
               variant="outlined"
+            />
+            <v-switch
+              v-model="counted"
+              label="Добавить к общему числу наложниц"
+              color="primary"
+              density="compact"
+              hide-details
             />
             <div v-if="validLevel">Обаяние: <b>+{{ consortCharm(consortId, level) }}</b></div>
           </template>

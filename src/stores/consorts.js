@@ -4,27 +4,30 @@ import {useStorage} from '@vueuse/core';
 import {consortCharm, consorts} from '@/config/consorts.js';
 
 export const useConsortsStore = defineStore('consorts', () => {
-  const summoned = useStorage('gok-consorts-summoned', []);
+  const summoned = useStorage('gok-consorts', []); // [{id, counted}]
   const regionLevels = useStorage('gok-consorts-region-levels', {});
 
   const list = computed(() => summoned.value
-    .filter(id => consorts[id])
-    .map(id => ({
+    .filter(s => consorts[s.id])
+    .map(({id, counted}) => ({
       id,
+      counted,
       ...consorts[id],
       charm: consortCharm(id, regionLevels.value[consorts[id].regionId]),
     })));
 
   const total = computed(() => list.value.reduce((sum, c) => sum + c.charm, 0));
+  // сколько добавить к «Количеству наложниц»
+  const extraCount = computed(() => list.value.filter(c => c.counted).length);
 
-  function add(id, level) {
+  function add(id, level, counted) {
     regionLevels.value[consorts[id].regionId] = level;
-    if (!summoned.value.includes(id)) summoned.value.push(id);
+    if (!summoned.value.some(s => s.id === id)) summoned.value.push({id, counted});
   }
 
   function remove(id) {
-    summoned.value = summoned.value.filter(x => x !== id);
+    summoned.value = summoned.value.filter(s => s.id !== id);
   }
 
-  return {list, total, regionLevels, add, remove};
+  return {list, total, extraCount, regionLevels, add, remove};
 });

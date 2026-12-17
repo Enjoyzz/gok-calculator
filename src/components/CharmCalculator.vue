@@ -13,10 +13,13 @@ const consortsStore = useConsortsStore();
 
 const input = ref(store.charmValues);
 
+const concubines = computed(() =>
+  Number(input.value.concubines || defaultValues.concubines) + consortsStore.extraCount);
+
 const totals = computed(() => ({
   blueHadak: Math.floor(
-    (input.value.blueHadak || defaultValues.blueHadak) * (input.value.concubines || defaultValues.concubines) * store.charmSettings.blueHadak),
-  whiteHadak: Number((input.value.whiteHadak || defaultValues.whiteHadak) * (input.value.concubines || defaultValues.concubines)),
+    (input.value.blueHadak || defaultValues.blueHadak) * concubines.value * store.charmSettings.blueHadak),
+  whiteHadak: Number((input.value.whiteHadak || defaultValues.whiteHadak) * concubines.value),
   goldHairpin: Number((input.value.goldHairpin || defaultValues.goldHairpin) * 5),
   silverHairpin: Math.floor((input.value.silverHairpin || defaultValues.silverHairpin) * store.charmSettings.silverHairpin),
   perfume: Number(input.value.perfume || defaultValues.perfume),
@@ -65,6 +68,10 @@ const generateBadge = (item) => {
           <ScreenshotImport :items="items" @import="counts => Object.assign(input, counts)" />
 
           <v-col cols="12">
+            <ConsortSummon/>
+          </v-col>
+
+          <v-col cols="12">
             <v-text-field
               variant="outlined"
               label="Количество наложниц"
@@ -73,13 +80,11 @@ const generateBadge = (item) => {
               v-model="input.concubines"
               type="number"
               min="0"
+              hint="Текущее количество наложниц (без учета призванных в будущем, можно указать в призыве наложниц)"
               @focus="handleOnFocus"
             ></v-text-field>
           </v-col>
 
-          <v-col cols="12">
-            <ConsortSummon/>
-          </v-col>
 
           <v-col cols="12" md="6" v-for="item in items" :key="item.id">
             <v-row>
