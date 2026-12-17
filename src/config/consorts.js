@@ -74,7 +74,7 @@ export const regionList = [
   {id: 'khitan', title: 'Ляо', baseCharm: 4},
   {id: 'goryeo', title: 'Корё', baseCharm: 4},
   {id: 'khwarezm', title: 'Хорезм', baseCharm: 3},
-  {id: 'cumania', title: 'Кинчак', baseCharm: 4},
+  {id: 'cumania', title: 'Кипчак', baseCharm: 4},
   {id: 'ghurid', title: 'Гурид', baseCharm: 6},
   {id: 'ilkhanate', title: 'Ильханат', baseCharm: 6},
   {id: 'seljuk', title: 'Сельджук', baseCharm: 6},

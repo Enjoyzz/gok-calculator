@@ -1,6 +1,6 @@
 <script setup>
 import {computed, ref} from 'vue';
-import {consortBaseCharm, consortCharm, consorts, regionCharm, regions} from '@/config/consorts.js';
+import {consortBaseCharm, consorts, regionCharm, regions} from '@/config/consorts.js';
 import {useConsortsStore} from '@/stores/consorts.js';
 import iMdiPlus from '~icons/mdi/plus';
 import iMdiClose from '~icons/mdi/close';
@@ -22,7 +22,7 @@ const validLevel = computed(() => Number.isInteger(level.value) && level.value >
 
 function open() {
   consortId.value = null;
-  level.value = 1;
+  level.value = 0;
   counted.value = true;
   dialog.value = true;
 }
@@ -60,7 +60,7 @@ function submit() {
       </v-list-item>
       <v-list-item
         class="px-0"
-        subtitle="Общее количестко очков(обаяния) после призыва всех указанных наложниц"
+        subtitle="Общее количество очков(обаяния) после призыва всех указанных наложниц"
         lines="two"
       >
         <template #title>
