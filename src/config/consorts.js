@@ -11,7 +11,7 @@ import aylaAvatar from '@/assets/consorts/spt_200_301.png';
 import khaliumAvatar from '@/assets/consorts/spt_200_302.png';
 import dafinaAvatar from '@/assets/consorts/spt_200_109.png';
 import tanseluAvatar from '@/assets/consorts/spt_200_110.png';
-import lingyinAvatar from '@/assets/consorts/spt_200_999.png';
+import lingyinAvatar from '@/assets/consorts/spt_996_4231.png';
 import sarantuyaAvatar from '@/assets/consorts/spt_200_310.png';
 import huilanAvatar from '@/assets/consorts/spt_200_111.png';
 import dixiAvatar from '@/assets/consorts/spt_200_112.png';
