@@ -12,8 +12,12 @@ export const consorts = {
 };
 
 
-export function consortCharm(id, regionLevel) {
-  const consort = consorts[id];
-  if (!consort) return 0;
-  return consort.baseCharm + regions[consort.regionId].baseCharm * (Number(regionLevel) || 0);
+export const consortBaseCharm = (id) => consorts[id]?.baseCharm ?? 0;
+
+export function regionCharm(id, regionLevel) {
+  const region = regions[consorts[id]?.regionId];
+  return (region?.baseCharm ?? 0) * (Number(regionLevel) || 0);
 }
+
+export const consortCharm = (id, regionLevel) =>
+  consortBaseCharm(id) + regionCharm(id, regionLevel);

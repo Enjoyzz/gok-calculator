@@ -1,6 +1,6 @@
 <script setup>
 import {computed, ref} from 'vue';
-import {consortCharm, consorts, regions} from '@/config/consorts.js';
+import {consortBaseCharm, consortCharm, consorts, regionCharm, regions} from '@/config/consorts.js';
 import {useConsortsStore} from '@/stores/consorts.js';
 import iMdiPlus from '~icons/mdi/plus';
 import iMdiClose from '~icons/mdi/close';
@@ -75,22 +75,27 @@ function submit() {
           <v-autocomplete
             :model-value="consortId"
             :items="available"
+            density="compact"
             label="Наложница"
             no-data-text="Не найдено"
             variant="outlined"
             auto-select-first
             autocomplete="off"
+            persistent-hint
+            :hint="consortId ? 'Обаяние: +' + consortBaseCharm(consortId) : null"
             @update:model-value="onSelect"
           />
           <template v-if="region">
             <v-text-field
               v-model.number="level"
+              density="compact"
               type="number"
               min="0"
               :label="`Уровень региона «${region.title}»`"
               variant="outlined"
+              class="mt-3"
               persistent-hint
-              :hint="validLevel ? 'Обаяние: +' + consortCharm(consortId, level) : null"
+              :hint="validLevel ? 'Обаяние: +' + regionCharm(consortId, level) : null"
             />
             <v-switch
               v-model="counted"
