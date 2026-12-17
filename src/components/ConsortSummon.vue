@@ -4,6 +4,7 @@ import {consortBaseCharm, consortCharm, consorts, regionCharm, regions} from '@/
 import {useConsortsStore} from '@/stores/consorts.js';
 import iMdiPlus from '~icons/mdi/plus';
 import iMdiClose from '~icons/mdi/close';
+import unknownAvatar from '@/assets/consorts/spt_200_999.png';
 
 const store = useConsortsStore();
 
@@ -15,7 +16,7 @@ const counted = ref(true);
 const region = computed(() => regions[consorts[consortId.value]?.regionId]);
 const available = computed(() => Object.entries(consorts)
   .filter(([id, c]) => regions[c.regionId] && !store.list.some(c => c.id === id))
-  .map(([value, c]) => ({value, title: c.title})));
+  .map(([value, c]) => ({value, title: c.title, avatar: c.avatar})));
 
 const validLevel = computed(() => Number.isInteger(level.value) && level.value >= 0);
 
@@ -49,6 +50,7 @@ function submit() {
         :key="c.id"
         class="px-0 border-b"
         :title="c.title"
+        :prepend-avatar="c.avatar ?? unknownAvatar"
         :subtitle="`${regions[c.regionId].title}, ур. ${store.regionLevels[c.regionId]}${c.counted ? ' · +1 к количеству наложниц' : ''}`"
       >
         <template #append>
@@ -59,9 +61,10 @@ function submit() {
       <v-list-item
         class="px-0"
         subtitle="Общее количестко очков(обаяния) после призыва всех указанных наложниц"
+        lines="two"
       >
         <template #title>
-          <span class="font-weight-bold">Всего</span>
+          <span class="font-weight-bold">Всего за призыв наложниц</span>
         </template>
         <template #append>
           <span class="mr-2 font-weight-bold text-body-large">+{{ store.total }}</span>
@@ -84,7 +87,15 @@ function submit() {
             persistent-hint
             :hint="consortId ? 'Обаяние: +' + consortBaseCharm(consortId) : null"
             @update:model-value="onSelect"
-          />
+          >
+            <template #item="{ props, item }">
+              <v-list-item
+                v-bind="props"
+                :prepend-avatar="item.avatar ?? unknownAvatar"
+                :title="item.title"
+              ></v-list-item>
+            </template>
+          </v-autocomplete>
           <template v-if="region">
             <v-text-field
               v-model.number="level"
