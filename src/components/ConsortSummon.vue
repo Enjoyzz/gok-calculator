@@ -9,7 +9,7 @@ const store = useConsortsStore();
 
 const dialog = ref(false);
 const consortId = ref(null);
-const level = ref(1);
+const level = ref(0);
 const counted = ref(true);
 
 const region = computed(() => regions[consorts[consortId.value]?.regionId]);
@@ -28,7 +28,7 @@ function open() {
 
 function onSelect(id) {
   consortId.value = id;
-  if (id) level.value = store.regionLevels[consorts[id].regionId] ?? 1;
+  if (id) level.value = store.regionLevels[consorts[id].regionId] ?? 0;
 }
 
 function submit() {
@@ -52,8 +52,19 @@ function submit() {
         :subtitle="`${regions[c.regionId].title}, ур. ${store.regionLevels[c.regionId]}${c.counted ? ' · +1 к количеству наложниц' : ''}`"
       >
         <template #append>
-          <b class="mr-2">+{{ c.charm }}</b>
+          <span class="mr-2">+{{ c.charm }}</span>
           <v-btn :icon="iMdiClose" size="small" variant="text" aria-label="Удалить" @click="store.remove(c.id)"/>
+        </template>
+      </v-list-item>
+      <v-list-item
+        class="px-0"
+        subtitle="Общее количестко очков(обаяния) после призыва всех указанных наложниц"
+      >
+        <template #title>
+          <span class="font-weight-bold">Всего</span>
+        </template>
+        <template #append>
+          <span class="mr-2 font-weight-bold text-body-large">+{{ store.total }}</span>
         </template>
       </v-list-item>
     </v-list>
@@ -68,6 +79,7 @@ function submit() {
             no-data-text="Не найдено"
             variant="outlined"
             auto-select-first
+            autocomplete="off"
             @update:model-value="onSelect"
           />
           <template v-if="region">
@@ -77,6 +89,8 @@ function submit() {
               min="0"
               :label="`Уровень региона «${region.title}»`"
               variant="outlined"
+              persistent-hint
+              :hint="validLevel ? 'Обаяние: +' + consortCharm(consortId, level) : null"
             />
             <v-switch
               v-model="counted"
@@ -85,7 +99,6 @@ function submit() {
               density="compact"
               hide-details
             />
-            <div v-if="validLevel">Обаяние: <b>+{{ consortCharm(consortId, level) }}</b></div>
           </template>
         </v-card-text>
         <v-card-actions>

@@ -80,7 +80,7 @@ const generateBadge = (item) => {
               v-model="input.concubines"
               type="number"
               min="0"
-              hint="Текущее количество наложниц (без учета призванных в будущем, можно указать в призыве наложниц)"
+              hint="Сколько наложниц у вас сейчас, без учёта добавленных через «Призвать наложницу»"
               @focus="handleOnFocus"
             ></v-text-field>
           </v-col>
