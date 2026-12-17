@@ -34,3 +34,4 @@ pnpm-debug.log*
 /playwright/.cache/
 /playwright/.auth/
 /.env
+/.env.test
