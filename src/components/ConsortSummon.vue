@@ -14,7 +14,7 @@ const counted = ref(true);
 
 const region = computed(() => regions[consorts[consortId.value]?.regionId]);
 const available = computed(() => Object.entries(consorts)
-  .filter(([id]) => !store.list.some(c => c.id === id))
+  .filter(([id, c]) => regions[c.regionId] && !store.list.some(c => c.id === id))
   .map(([value, c]) => ({value, title: c.title})));
 
 const validLevel = computed(() => Number.isInteger(level.value) && level.value >= 0);
