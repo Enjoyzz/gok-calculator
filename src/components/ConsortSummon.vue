@@ -109,7 +109,12 @@ function submit() {
               class="mt-3"
               persistent-hint
               :hint="validLevel ? 'Обаяние: +' + regionCharm(consortId, level) : null"
-            />
+            >
+              <template #details>
+                <span class="mb-2">Уровень можно узнать в <span
+                  class="font-weight-bold">Странствия &RightArrow; Нравы</span> (внизу слева)</span>
+              </template>
+            </v-text-field>
             <v-switch
               v-model="counted"
               label="Добавить к общему числу наложниц"
