@@ -6,6 +6,7 @@ import {recognizeRegionLevels} from '@/composable/useRegionScreenshot.js';
 import iMdiPlus from '~icons/mdi/plus';
 import iMdiClose from '~icons/mdi/close';
 import iMdiSearch from '~icons/mdi/search';
+import iMdiMenuDown from '~icons/mdi/menu-down';
 
 import unknownAvatar from '@/assets/consorts/spt_200_999.png';
 
@@ -126,6 +127,7 @@ async function onFiles(e) {
             autocomplete="off"
             persistent-hint
             :prepend-inner-icon="iMdiSearch"
+            :append-inner-icon="iMdiMenuDown"
             :hint="consortId ? 'Обаяние: +' + consortBaseCharm(consortId) : null"
             @update:model-value="onSelect"
           >
