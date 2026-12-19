@@ -9,8 +9,9 @@ import iMdiSearch from '~icons/mdi/search';
 import iMdiMenuDown from '~icons/mdi/menu-down';
 
 import unknownAvatar from '@/assets/consorts/spt_200_999.png';
+import {useTheme} from "vuetify/framework";
 
-
+const theme = useTheme();
 const store = useConsortsStore();
 
 const dialog = ref(false);
@@ -149,11 +150,14 @@ async function onFiles(e) {
               variant="outlined"
               class="mt-3"
             >
+              <template #append-inner>
+                <v-img v-if="region.icon" width="40" :src="region.icon" :alt="region.title" :title="region.title"/>
+              </template>
               <template #details>
-                <div class="mb-2">
+                <v-sheet :color="theme.current.value.dark  ? 'blue-grey-darken-4' : 'blue-grey-lighten-4'" class="mb-2 pa-2">
                   Можно <span class="font-weight-bold text-decoration-underline cursor-pointer" @click="fileInput.click()">загрузить уровни регионов из скриншотов. </span>
                   <span class="text-medium-emphasis text-body-small">Скриншоты никуда не отправляются: распознавание идёт прямо в вашем браузере.</span>
-                </div>
+                </v-sheet>
                 <div class="mb-2">Уровень можно узнать в <span
                   class="font-weight-bold">Странствия &RightArrow; Нравы</span> (внизу слева)
                 </div>
