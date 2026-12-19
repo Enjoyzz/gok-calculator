@@ -65,32 +65,58 @@ import kulaiAvatar from '@/assets/consorts/spt_200_209.png';
 import ingridAvatar from '@/assets/consorts/spt_200_210.png';
 import margaretAvatar from '@/assets/consorts/spt_200_211.png';
 
+import mongoliaIcon from '@/assets/regions-book/spt_3001_101.png';
+import siberiaIcon from '@/assets/regions-book/spt_3001_102.png';
+import tangutIcon from '@/assets/regions-book/spt_3001_103.png';
+import tatariaIcon from '@/assets/regions-book/spt_3001_104.png';
+import jinDinastyIcon from '@/assets/regions-book/spt_3001_105.png';
+import khitanIcon from '@/assets/regions-book/spt_3001_106.png';
+import goryeoIcon from '@/assets/regions-book/spt_3001_107.png';
+import khwarezmIcon from '@/assets/regions-book/spt_3001_108.png';
+import cumaniaIcon from '@/assets/regions-book/spt_3001_109.png';
+import ghuridIcon from '@/assets/regions-book/spt_3001_110.png';
+import ilkhanateIcon from '@/assets/regions-book/spt_3001_111.png';
+import seljukIcon from '@/assets/regions-book/spt_3001_112.png';
+import slaviaIcon from '@/assets/regions-book/spt_3001_113.png';
+import polskaIcon from '@/assets/regions-book/spt_3001_114.png';
+import germaniaIcon from '@/assets/regions-book/spt_3001_115.png';
+import nihonIcon from '@/assets/regions-book/spt_3001_201.png';
+import boorhaiIcon from '@/assets/regions-book/spt_3001_202.png';
+import craveshIcon from '@/assets/regions-book/spt_3001_203.png';
+import marostIcon from '@/assets/regions-book/spt_3001_204.png';
+import ulanvarIcon from '@/assets/regions-book/spt_3001_205.png';
+import svartveloIcon from '@/assets/regions-book/spt_3001_206.png';
+import thraceIcon from '@/assets/regions-book/spt_3001_207.png';
+import magyarIcon from '@/assets/regions-book/spt_3001_208.png';
+import tengrilaIcon from '@/assets/regions-book/spt_3001_209.png';
+import caveOfWhispersIcon from '@/assets/regions-book/spt_3001_401.png';
+
 export const regionList = [
-  {id: 'mongolia', title: 'Монголия', baseCharm: 2},
-  {id: 'siberia', title: 'Сибирь', baseCharm: 4},
-  {id: 'tangut', title: 'Туркестан', baseCharm: 4},
-  {id: 'tataria', title: 'Татария', baseCharm: 4},
-  {id: 'jinDinasty', title: 'Цзинь', baseCharm: 3},
-  {id: 'khitan', title: 'Ляо', baseCharm: 4},
-  {id: 'goryeo', title: 'Корё', baseCharm: 4},
-  {id: 'khwarezm', title: 'Хорезм', baseCharm: 3},
-  {id: 'cumania', title: 'Кипчак', baseCharm: 4},
-  {id: 'ghurid', title: 'Гурид', baseCharm: 6},
-  {id: 'ilkhanate', title: 'Ильханат', baseCharm: 6},
-  {id: 'seljuk', title: 'Сельджук', baseCharm: 6},
-  {id: 'slavia', title: 'Славия', baseCharm: 3},
-  {id: 'polska', title: 'Польша', baseCharm: 6},
-  {id: 'germania', title: 'Германия', baseCharm: 4},
-  {id: 'nihon', title: 'Япония', baseCharm: 6},
-  {id: 'boorhai', title: 'Борхай', baseCharm: 6},
-  {id: 'cravesh', title: 'Кравеш', baseCharm: 6},
-  {id: 'marost', title: 'Марост', baseCharm: 6},
-  {id: 'ulanvar', title: 'Уланваар', baseCharm: 6},
-  {id: 'svartvelo', title: 'Сакартвело', baseCharm: 6},
-  {id: 'thrace', title: 'Фракия', baseCharm: 6},
-  {id: 'magyar', title: 'Мадьяр', baseCharm: 6},
-  {id: 'tengrila', title: 'Тенгрила', baseCharm: 6},
-  {id: 'caveOfWhispers', title: 'Пещера шепота', baseCharm: 4},
+  {id: 'mongolia', title: 'Монголия', baseCharm: 2, icon: mongoliaIcon},
+  {id: 'siberia', title: 'Сибирь', baseCharm: 4, icon: siberiaIcon},
+  {id: 'tangut', title: 'Туркестан', baseCharm: 4, icon: tangutIcon},
+  {id: 'tataria', title: 'Татария', baseCharm: 4, icon: tatariaIcon},
+  {id: 'jinDinasty', title: 'Цзинь', baseCharm: 3, icon: jinDinastyIcon},
+  {id: 'khitan', title: 'Ляо', baseCharm: 4, icon: khitanIcon},
+  {id: 'goryeo', title: 'Корё', baseCharm: 4, icon: goryeoIcon},
+  {id: 'khwarezm', title: 'Хорезм', baseCharm: 3, icon: khwarezmIcon},
+  {id: 'cumania', title: 'Кипчак', baseCharm: 4, icon: cumaniaIcon},
+  {id: 'ghurid', title: 'Гурид', baseCharm: 6, icon: ghuridIcon},
+  {id: 'ilkhanate', title: 'Ильханат', baseCharm: 6, icon: ilkhanateIcon},
+  {id: 'seljuk', title: 'Сельджук', baseCharm: 6, icon: seljukIcon},
+  {id: 'slavia', title: 'Славия', baseCharm: 3, icon: slaviaIcon},
+  {id: 'polska', title: 'Польша', baseCharm: 6, icon: polskaIcon},
+  {id: 'germania', title: 'Германия', baseCharm: 4, icon: germaniaIcon},
+  {id: 'nihon', title: 'Япония', baseCharm: 6, icon: nihonIcon},
+  {id: 'boorhai', title: 'Борхай', baseCharm: 6, icon: boorhaiIcon},
+  {id: 'cravesh', title: 'Кравеш', baseCharm: 6, icon: craveshIcon},
+  {id: 'marost', title: 'Марост', baseCharm: 6, icon: marostIcon},
+  {id: 'ulanvar', title: 'Уланваар', baseCharm: 6, icon: ulanvarIcon},
+  {id: 'svartvelo', title: 'Сакартвело', baseCharm: 6, icon: svartveloIcon},
+  {id: 'thrace', title: 'Фракия', baseCharm: 6, icon: thraceIcon},
+  {id: 'magyar', title: 'Мадьяр', baseCharm: 6, icon: magyarIcon},
+  {id: 'tengrila', title: 'Тенгрила', baseCharm: 6, icon: tengrilaIcon},
+  {id: 'caveOfWhispers', title: 'Пещера шепота', baseCharm: 4, icon: caveOfWhispersIcon},
 ];
 
 export const regions = Object.fromEntries(regionList.map(r => [r.id, r]));
