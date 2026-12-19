@@ -111,11 +111,11 @@ export const regionList = [
   {id: 'boorhai', title: 'Борхай', baseCharm: 6, icon: boorhaiIcon},
   {id: 'cravesh', title: 'Кравеш', baseCharm: 6, icon: craveshIcon},
   {id: 'marost', title: 'Марост', baseCharm: 6, icon: marostIcon},
-  {id: 'ulanvar', title: 'Уланваар', baseCharm: 6, icon: null},
-  {id: 'svartvelo', title: 'Сакартвело', baseCharm: 6, icon: null},
-  {id: 'thrace', title: 'Фракия', baseCharm: 6, icon: null},
-  {id: 'magyar', title: 'Мадьяр', baseCharm: 6, icon: null},
-  {id: 'tengrila', title: 'Тенгрила', baseCharm: 6, icon: null},
+  {id: 'ulanvar', title: 'Уланваар', baseCharm: 6, icon: ulanvarIcon},
+  {id: 'svartvelo', title: 'Сакартвело', baseCharm: 6, icon: svartveloIcon},
+  {id: 'thrace', title: 'Фракия', baseCharm: 6, icon: thraceIcon},
+  {id: 'magyar', title: 'Мадьяр', baseCharm: 6, icon: magyarIcon},
+  {id: 'tengrila', title: 'Тенгрила', baseCharm: 6, icon: tengrilaIcon},
   {id: 'caveOfWhispers', title: 'Пещера шепота', baseCharm: 4, icon: caveOfWhispersIcon},
 ];
 
