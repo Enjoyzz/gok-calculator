@@ -27,9 +27,13 @@ export const useConsortsStore = defineStore('consorts', () => {
     if (!summoned.value.some(s => s.id === id)) summoned.value.push({id, counted});
   }
 
+  function setRegionLevels(levels) {
+    Object.assign(regionLevels.value, levels);
+  }
+
   function remove(id) {
     summoned.value = summoned.value.filter(s => s.id !== id);
   }
 
-  return {list, total, extraCount, regionLevels, add, remove};
+  return {list, total, extraCount, regionLevels, add, remove, setRegionLevels};
 });
