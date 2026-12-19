@@ -2,10 +2,13 @@
 import {computed, ref} from 'vue';
 import {consortBaseCharm, consorts, regionCharm, regions} from '@/config/consorts.js';
 import {useConsortsStore} from '@/stores/consorts.js';
+import {recognizeRegionLevels} from '@/composable/useRegionScreenshot.js';
 import iMdiPlus from '~icons/mdi/plus';
 import iMdiClose from '~icons/mdi/close';
 import iMdiSearch from '~icons/mdi/search';
+
 import unknownAvatar from '@/assets/consorts/spt_200_999.png';
+
 
 const store = useConsortsStore();
 
@@ -37,10 +40,44 @@ function submit() {
   store.add(consortId.value, level.value, counted.value);
   dialog.value = false;
 }
+
+const fileInput = ref(null);
+const recognizing = ref(false);
+const snackbar = ref({show: false, text: ''});
+
+async function onFiles(e) {
+  const files = [...e.target.files];
+  e.target.value = '';
+  if (!files.length) return;
+  recognizing.value = true;
+  try {
+    const {levels, unknown, unread} = await recognizeRegionLevels(files);
+    store.setRegionLevels(levels);
+    const count = Object.keys(levels).length;
+    const notes = [
+      unknown && `иконка не опознана: ${unknown}`,
+      unread.length && `не прочитан уровень: ${unread.map(id => regions[id].title).join(', ')}`,
+    ].filter(Boolean);
+    snackbar.value = {
+      show: true,
+      text: count
+        ? `Уровни регионов обновлены: ${count}` + (notes.length ? `. ${notes.join('; ')}` : '')
+        : 'Регионы на скриншоте не найдены',
+    };
+  } catch (err) {
+    console.error(err);
+    snackbar.value = {show: true, text: 'Не удалось обработать скриншот'};
+  } finally {
+    recognizing.value = false;
+  }
+}
 </script>
 
 <template>
   <div>
+
+    <v-snackbar v-model="snackbar.show" timeout="5000">{{ snackbar.text }}</v-snackbar>
+
     <v-btn variant="tonal" color="primary" :prepend-icon="iMdiPlus" :disabled="!available.length" @click="open">
       Призвать наложницу
     </v-btn>
@@ -73,7 +110,9 @@ function submit() {
       </v-list-item>
     </v-list>
 
-    <v-dialog v-model="dialog" max-width="420">
+    <v-dialog v-model="dialog" max-width="420" :persistent="recognizing">
+      <input ref="fileInput" type="file" accept="image/*" multiple hidden @change="onFiles">
+
       <v-card title="Призыв наложницы">
         <v-card-text>
           <v-autocomplete
@@ -107,14 +146,21 @@ function submit() {
               :label="`Уровень нравов региона «${region.title}»`"
               variant="outlined"
               class="mt-3"
-              persistent-hint
-              :hint="validLevel ? 'Обаяние: +' + regionCharm(consortId, level) : null"
             >
               <template #details>
-                <span class="mb-2">Уровень можно узнать в <span
-                  class="font-weight-bold">Странствия &RightArrow; Нравы</span> (внизу слева)</span>
+                <div class="mb-2">
+                  Можно <span class="font-weight-bold text-decoration-underline cursor-pointer" @click="fileInput.click()">загрузить уровни регионов из скриншотов. </span>
+                  <span class="text-medium-emphasis text-body-small">Скриншоты никуда не отправляются: распознавание идёт прямо в вашем браузере.</span>
+                </div>
+                <div class="mb-2">Уровень можно узнать в <span
+                  class="font-weight-bold">Странствия &RightArrow; Нравы</span> (внизу слева)
+                </div>
+                <div v-if="validLevel" class="mb-2 text-medium-emphasis">
+                  Обаяние: + {{ regionCharm(consortId, level) }}
+                </div>
               </template>
             </v-text-field>
+
             <v-switch
               v-model="counted"
               label="Добавить к общему числу наложниц"
@@ -129,6 +175,20 @@ function submit() {
           <v-btn @click="dialog = false">Отмена</v-btn>
           <v-btn color="primary" variant="tonal" :disabled="!region || !validLevel" @click="submit">Призвать</v-btn>
         </v-card-actions>
+
+        <v-overlay
+          :model-value="recognizing"
+          contained
+          persistent
+          opacity="0.8"
+          scrim="surface"
+          class="align-center justify-center"
+        >
+          <div class="d-flex flex-column align-center ga-3">
+            <v-progress-circular indeterminate size="48" width="4" color="primary"/>
+            <div class="text-body-medium">Распознаю скриншоты…</div>
+          </div>
+        </v-overlay>
       </v-card>
     </v-dialog>
   </div>
