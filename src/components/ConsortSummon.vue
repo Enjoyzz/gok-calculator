@@ -55,9 +55,13 @@ async function onFiles(e) {
   try {
     const {levels, unknown, unread} = await recognizeRegionLevels(files);
     store.setRegionLevels(levels);
+
+    const regionId = consorts[consortId.value]?.regionId;
+    if (regionId && levels[regionId] != null) level.value = levels[regionId];
+
     const count = Object.keys(levels).length;
     const notes = [
-      unknown && `иконка не опознана: ${unknown}`,
+      regionId && !(regionId in levels) && `«${regions[regionId].title}» на скриншоте не найден`,
       unread.length && `не прочитан уровень: ${unread.map(id => regions[id].title).join(', ')}`,
     ].filter(Boolean);
     snackbar.value = {
