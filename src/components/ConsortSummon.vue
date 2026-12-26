@@ -6,6 +6,7 @@ import {recognizeRegionLevels} from '@/composable/useRegionScreenshot.js';
 import iMdiPlus from '~icons/mdi/plus';
 import iMdiClose from '~icons/mdi/close';
 import iMdiSearch from '~icons/mdi/search';
+import iMdiCamera from '~icons/mdi/camera';
 import iMdiMenuDown from '~icons/mdi/menu-down';
 
 import unknownAvatar from '@/assets/consorts/spt_200_999.png';
@@ -155,6 +156,20 @@ async function onFiles(e) {
               class="mt-3"
             >
               <template #append-inner>
+                <v-tooltip text="Заполнить по скриншоту">
+                  <template #activator="{ props }">
+                    <v-btn
+                      v-bind="props"
+                      :icon="iMdiCamera"
+                      size="small"
+                      variant="text"
+                      @click="fileInput.click()"
+                    />
+                  </template>
+                </v-tooltip>
+              </template>
+
+              <template #prepend-inner>
                 <v-img v-if="region.icon" width="40" :src="region.icon" :alt="region.title" :title="region.title"/>
               </template>
               <template #details>
