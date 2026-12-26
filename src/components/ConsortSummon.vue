@@ -154,6 +154,7 @@ async function onFiles(e) {
               :label="`Уровень нравов региона «${region.title}»`"
               variant="outlined"
               class="mt-3"
+              :class="{'text-warning': level === 0}"
             >
               <template #append-inner>
                 <v-tooltip text="Заполнить по скриншоту">
