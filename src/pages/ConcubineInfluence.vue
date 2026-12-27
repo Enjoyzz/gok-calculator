@@ -3,12 +3,16 @@ import {ref} from 'vue';
 import ConcubineSkillsCosts from '@/components/ConcubineSkillsCosts.vue';
 import ConcubineInfluenceTable from '@/components/ConcubineInfluenceTable.vue';
 import ConcubineInfluenceCosts from '@/components/ConcubineInfluenceCosts.vue';
+import icon from '@/assets/img/spt_209_401.png';
 
 definePage({
+  path: '/consorts-skills',
+  name: 'Умения наложниц',
   meta: {
     title: 'Умения наложниц',
     sidebar: true,
     groups: ['cheatsheet'],
+    icon: icon,
   },
 });
 
