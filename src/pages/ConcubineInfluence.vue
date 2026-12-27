@@ -10,7 +10,7 @@ definePage({
   name: 'Умения наложниц',
   meta: {
     title: 'Умения наложниц',
-    sidebar: true,
+    sidebar: false,
     groups: ['cheatsheet'],
     icon: icon,
   },
