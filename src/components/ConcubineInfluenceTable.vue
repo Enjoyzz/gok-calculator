@@ -5,9 +5,9 @@ import {
   MAX_SKILL_BONUS,
   SKILLS_PER_ROW,
 } from '@/config/concubine-influence.js';
+import {formatGameNumber} from "@/utils/formatGameNumber.js";
 
 const marked = new Set(markedRequirements);
-const fmt = n => n.toLocaleString('ru-RU');
 
 const rows = influenceRequirements.map((costs, i) => ({
   row: i + 1,
@@ -26,7 +26,7 @@ const rows = influenceRequirements.map((costs, i) => ({
     <v-table density="compact" class="influence mb-3">
       <thead>
       <tr>
-        <th v-for="n in SKILLS_PER_ROW" :key="n" class="text-right"></th>
+        <th v-for="n in SKILLS_PER_ROW" :key="n" class="text-center"></th>
         <th class="text-right">Макс.&nbsp;%</th>
       </tr>
       </thead>
@@ -35,13 +35,13 @@ const rows = influenceRequirements.map((costs, i) => ({
         <td
           v-for="(cost, i) in item.costs"
           :key="i"
-          class="text-right"
+          class="text-center"
           :class="{'text-error': marked.has(cost)}"
         >
-          {{ fmt(cost) }}
+          {{ formatGameNumber(cost) }}
         </td>
         <td class="text-right">
-          {{ item.bonus }}
+          {{ item.bonus }}%
           <div class="text-caption text-medium-emphasis">{{ item.skills }} ум.</div>
         </td>
       </tr>
