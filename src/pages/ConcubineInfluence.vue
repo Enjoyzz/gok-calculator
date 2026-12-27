@@ -3,7 +3,7 @@ import {ref} from 'vue';
 import ConcubineSkillsCosts from '@/components/ConcubineSkillsCosts.vue';
 import ConcubineInfluenceTable from '@/components/ConcubineInfluenceTable.vue';
 import ConcubineInfluenceCosts from '@/components/ConcubineInfluenceCosts.vue';
-import icon from '@/assets/img/spt_209_401.png';
+import icon from '@/assets/img/spt_753_205.png';
 
 definePage({
   path: '/consorts-skills',
