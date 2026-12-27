@@ -2,10 +2,13 @@
 import {computed, ref} from 'vue';
 import {concubineSkills} from '@/config/concubine-skills.js';
 import {formatGameNumber} from "@/utils/formatGameNumber.js";
+import iconScore from '@/assets/img/spt_502_13.png';
 
 const MAX_LEVEL = 400;
 
 const levels = ref(Object.fromEntries(concubineSkills.map(s => [s.id, {from: 1, to: 1}])));
+
+const fmt = n => n.toLocaleString('ru-RU');
 
 function calc(skill) {
   const {from, to} = levels.value[skill.id];
@@ -44,6 +47,10 @@ const total = computed(() => rows.value.reduce((sum, r) => sum + (r.total ?? 0),
 
   <v-card variant="outlined" class="pa-4 mb-12">
     <div class="text-label-large text-medium-emphasis">Всего мудрости</div>
-    <div class="text-headline-small font-weight-bold">{{ formatGameNumber(total) }}</div>
+
+    <div class="text-headline-small font-weight-bold d-flex flex-row align-center">
+      <v-img :src="iconScore" inline width="48" />
+      {{ fmt(total) }}
+    </div>
   </v-card>
 </template>
