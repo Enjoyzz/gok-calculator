@@ -10,13 +10,13 @@ definePage({
   name: 'Умения наложниц',
   meta: {
     title: 'Умения наложниц',
-    sidebar: false,
+    sidebar: true,
     groups: ['cheatsheet'],
     icon: icon,
   },
 });
 
-const tab = ref('common');
+const tab = ref('influence');
 </script>
 
 <template>
@@ -28,6 +28,7 @@ const tab = ref('common');
   <ConcubineSkillsCosts v-if="tab === 'common'"/>
   <template v-else>
     <ConcubineInfluenceTable/>
+    <v-divider class="ma-5"/>
     <ConcubineInfluenceCosts/>
   </template>
 </template>
