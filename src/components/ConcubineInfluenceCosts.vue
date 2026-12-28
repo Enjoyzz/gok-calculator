@@ -19,7 +19,7 @@ const rangeCost = computed(() => items[to.value - 1].total - items[from.value - 
 
 <template>
   <v-card variant="tonal" class="pa-4 mb-4">
-    <div class="text-title-medium mb-3">Сколько нужно на одно умение</div>
+    <div class="text-title-medium mb-3">Сколько нужно опыта на одно умение</div>
     <div class="d-flex ga-3">
       <v-select v-model="from" :items="levels.filter(l => l <= to)"
                 label="С уровня" variant="outlined" density="compact" hide-details/>
@@ -33,7 +33,7 @@ const rangeCost = computed(() => items[to.value - 1].total - items[from.value - 
     <thead>
     <tr>
       <th>Уровень</th>
-      <th class="text-right">Бонус, %</th>
+      <th class="text-right">Бонус,&nbsp;%</th>
       <th class="text-right">Стоимость</th>
       <th class="text-right">Всего</th>
     </tr>
