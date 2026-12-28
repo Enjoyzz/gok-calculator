@@ -76,7 +76,8 @@ const lockStyle = sprite(lockSprite, 512, 256, LOCK, SIZE * 1.4 / 2 / LOCK[3])
     </template>
 
     <template v-if="!empty && !locked">
-      <div v-if="level" class="slot-level">Ур. {{ level }}</div>
+      <div v-if="level && level < 100" class="slot-level">Ур. {{ level }}</div>
+      <div v-if="level && level >= 100" class="slot-level">Макс. ур.</div>
       <div class="slot-sub text-medium-emphasis text-title-small font-weight-bold">{{ percent }}%</div>
     </template>
   </div>
