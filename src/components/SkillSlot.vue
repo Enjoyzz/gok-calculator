@@ -22,7 +22,7 @@ const colors = {
   yellow: [1, 95, 136, 136],
   purple: [1, 235, 136, 136],
   green: [141, 235, 136, 136],
-  brown: [281, 235, 136, 136],
+  orange: [281, 235, 136, 136],
   blue: [1, 375, 136, 136],
   grey: [141, 375, 136, 136],
   red: [281, 375, 136, 136],
@@ -55,7 +55,7 @@ const bgStyle = computed(() =>
 
 // Символы нарисованы под круг ~68px (половина размера цветного круга)
 const symbolStyle = computed(() =>
-  sprite(symbolSprite, 512, 256, symbols[props.type] ?? symbols.fire, SIZE / 68),
+  sprite(symbolSprite, 512, 256, symbols[props.type] ?? symbols.fire, SIZE * 0.85 / 68),
 )
 
 const lockStyle = sprite(lockSprite, 512, 256, LOCK, SIZE * 1.4 / 2 / LOCK[3])
