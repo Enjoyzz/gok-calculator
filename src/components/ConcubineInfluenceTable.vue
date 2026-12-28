@@ -19,7 +19,7 @@ const columns = ['sword', 'book', 'mask', 'fire']
 const marked = new Set(markedRequirements)
 const MAX_LEVEL = influenceLevelCosts.length
 // Цвет иконки начиная с указанного уровня
-const LEVEL_COLORS = [[1, 'green'], [20, 'blue'], [40, 'purple'], [60, 'yellow'], [80, 'red']]
+const LEVEL_COLORS = [[1, 'green'], [11, 'blue'], [21, 'purple'], [41, 'orange'],  [61, 'red'], [81, 'yellow']]
 
 function load() {
   try {
