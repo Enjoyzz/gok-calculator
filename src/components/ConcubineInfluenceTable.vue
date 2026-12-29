@@ -4,8 +4,6 @@ import {
   BONUS_PER_LEVEL,
   influenceLevelCosts,
   influenceRequirements,
-  markedRequirements,
-  SKILLS_PER_ROW,
 } from '@/config/concubine-influence.js'
 import {formatGameNumber} from '@/utils/formatGameNumber.js'
 import SkillSlot from '@/components/SkillSlot.vue'
@@ -16,7 +14,6 @@ import iMdiClose from '~icons/mdi/close';
 
 const STORAGE_KEY = 'concubine-influence'
 const columns = ['sword', 'book', 'mask', 'fire']
-const marked = new Set(markedRequirements)
 const MAX_LEVEL = influenceLevelCosts.length
 // Цвет иконки начиная с указанного уровня
 const LEVEL_COLORS = [[1, 'green'], [11, 'blue'], [21, 'purple'], [41, 'orange'],  [61, 'red'], [81, 'yellow']]
@@ -72,6 +69,8 @@ const percentOf = (level) => level * BONUS_PER_LEVEL
 const colorOf = (level) => LEVEL_COLORS.findLast(([min]) => level >= min)[1]
 const format = (v) => Number(v.toFixed(2))
 
+const isOpenSkill = computed(() => available.value >= picked.value.cost)
+
 const totalPercent = computed(() =>
   cells
     .filter((c) => c.cost <= available.value)
@@ -106,9 +105,20 @@ function pick(row, col, cost) {
   level.value = levelOf(row, col)
 }
 
+const isSetAllLevel = ref(false)
+
 function save() {
-  levels.value[keyOf(picked.value.row, picked.value.col)] = clamp(level.value)
-  picked.value = null
+  try {
+    if (isSetAllLevel.value) {
+      cells
+        .filter((c) => c.cost <= available.value)
+        .forEach((c) => levels.value[keyOf(c.row, c.col)] = clamp(level.value))
+      return
+    }
+    levels.value[keyOf(picked.value.row, picked.value.col)] = clamp(level.value)
+  } finally {
+    picked.value = null
+  }
 }
 </script>
 
@@ -153,15 +163,20 @@ function save() {
     </div>
 
     <div class="d-flex justify-space-between text-body-2 mb-1">
-      <span>Открыто {{ opened }} из {{ cells.length }}</span>
+      <span>Открыто: <span class="font-weight-bold">{{ opened }} из {{ cells.length }}</span></span>
     </div>
     <v-progress-linear :model-value="(opened / cells.length) * 100" color="primary" rounded class="mb-3"/>
 
 
     <div class="d-flex justify-space-between text-body-2 mb-1">
-      <span>Бонус {{ format(totalPercent) }}% из макс. 800%</span>
+      <span>Общий бонус: <span class="font-weight-bold">{{ format(totalPercent) }}% из 800% (макс.)</span></span>
     </div>
-    <v-progress-linear :model-value="(totalPercent / 800) * 100" color="primary" rounded class="mb-3"/>
+    <v-progress-linear
+      :model-value="(totalPercent / 800) * 100"
+      color="primary"
+      rounded
+      class="mb-3"
+    ></v-progress-linear>
 
     <v-alert v-if="next" variant="tonal" density="compact" class="mb-3">
       Следующее умение: {{ formatGameNumber(next.cost) }}. Не хватает: близости
@@ -211,38 +226,46 @@ function save() {
         </v-card-title>
 
         <v-card-text>
-          <SkillSlot
-            :type="columns[picked.col]"
-            :color="colorOf(clamp(level))"
-            :locked="available < picked.cost"
-            :level="level"
-            :percent="format(percentOf(clamp(level)))"
-          />
-          <div v-if="available < picked.cost" class="text-center text-error mb-2">
-            Закрыто: нужно {{ formatGameNumber(picked.cost) }} близости и обаяния
+          <div class="d-flex flex-column align-center ga-6">
+            <div class="mb-3">
+              <SkillSlot
+                :type="columns[picked.col]"
+                :color="colorOf(clamp(level))"
+                :locked="!isOpenSkill"
+                :level="level"
+                :percent="format(percentOf(clamp(level)))"
+              />
+            </div>
+            <div v-if="!isOpenSkill" class="text-center text-error mb-2">
+              Закрыто: нужно {{ formatGameNumber(picked.cost) }} близости и обаяния
+            </div>
           </div>
 
-          <v-text-field
-            v-model.number="level"
-            type="number"
-            min="1"
-            :max="MAX_LEVEL"
-            label="Уровень"
-            hide-details
-            class="my-3"
-          />
+          <div v-if="isOpenSkill">
+            <v-text-field
+              v-model.number="level"
+              type="number"
+              min="1"
+              :max="MAX_LEVEL"
+              label="Уровень"
+              hide-details
+              class="my-3"
+            />
 
-          <div>Опыт с {{ current }} уровня: {{ formatGameNumber(expBetween(current, clamp(level))) }}</div>
-          <div>Всего с 1 уровня: {{ formatGameNumber(expBetween(1, clamp(level))) }}</div>
-          <div>Бонус: {{ format(percentOf(clamp(level))) }}%</div>
+            <div>Опыт с {{ current }} уровня: <span class="font-weight-bold">{{ formatGameNumber(expBetween(current, clamp(level))) }}</span></div>
+            <div>Всего с 1 уровня: <span class="font-weight-bold">{{ formatGameNumber(expBetween(1, clamp(level))) }}</span> </div>
+            <div>Бонус: <span class="font-weight-bold">{{ format(percentOf(clamp(level))) }}%</span> </div>
+
+            <v-switch v-model="isSetAllLevel" color="primary" label="Установить одинаковый уровень для всех открытых?" inset class="text-body-small mt-3"/>
+          </div>
         </v-card-text>
         <v-card-actions class="flex-wrap">
           <v-spacer/>
-          <v-btn v-if="available >= picked.cost" color="error" @click="lock(picked.cost)">
+          <v-btn v-if="isOpenSkill" color="error" @click="lock(picked.cost)">
             Закрыть умение
           </v-btn>
           <v-btn v-else @click="unlock(picked.cost)" variant="tonal">Открыть умение</v-btn>
-          <v-btn v-if="available >= picked.cost" color="primary" @click="save" variant="tonal">Установить уровень</v-btn>
+          <v-btn v-if="isOpenSkill" color="primary" @click="save" variant="tonal">Установить уровень</v-btn>
         </v-card-actions>
       </v-card>
     </v-dialog>
