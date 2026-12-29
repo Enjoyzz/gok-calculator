@@ -96,6 +96,14 @@ const lockStyle = sprite(lockSprite, 512, 256, LOCK, SIZE * 1.4 / 2 / LOCK[3])
   border-radius: 4px;
 }
 
+.sprite {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  background-repeat: no-repeat;
+}
+
 .slot-dim {
   position: absolute;
   inset: 0;
