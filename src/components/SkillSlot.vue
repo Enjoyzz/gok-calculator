@@ -5,6 +5,7 @@ import bgSprite from '@/assets/img/sactx-0-512x512-ETC2-spt_111-d96cb2e0.png'
 import symbolSprite from '@/assets/img/sactx-0-512x256-ETC2-spt_191-843a8ff3.png'
 import lockSprite from '@/assets/img/sactx-0-512x256-ETC2-spt_power-fc102bfa.png'
 import {formatGameNumber} from "@/utils/formatGameNumber.js";
+import {sprite} from "@/utils/sprite.js";
 
 const props = defineProps({
   type: { type: String, default: 'fire' },   // mask | book | fire | spiral | sword
@@ -37,17 +38,6 @@ const symbols = {
 }
 
 const LOCK = [140, 121, 86, 133]
-
-// Элемент получает ровно размер спрайта, поэтому соседи не видны
-function sprite(url, atlasW, atlasH, [x, y, w, h], scale) {
-  return {
-    width: `${w * scale}px`,
-    height: `${h * scale}px`,
-    backgroundImage: `url(${url})`,
-    backgroundSize: `${atlasW * scale}px ${atlasH * scale}px`,
-    backgroundPosition: `${-x * scale}px ${-y * scale}px`,
-  }
-}
 
 const bgStyle = computed(() =>
   sprite(bgSprite, 512, 512, colors[props.color] ?? colors.green, SIZE / 136),
@@ -86,14 +76,6 @@ const lockStyle = sprite(lockSprite, 512, 256, LOCK, SIZE * 1.4 / 2 / LOCK[3])
 <style scoped>
 .skill-slot {
   position: relative;
-}
-
-.sprite {
-  position: absolute;
-  top: 50%;
-  left: 50%;
-  transform: translate(-50%, -50%);
-  background-repeat: no-repeat;
 }
 
 .slot-level,
