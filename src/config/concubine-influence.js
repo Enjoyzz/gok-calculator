@@ -16,8 +16,6 @@ export const influenceRequirements = [
   [24540, 26940, 29340, 31740],
 ];
 
-// значения, выделенные красным в исходной таблице
-export const markedRequirements = [3540, 4140, 4740, 7140, 8340, 29340, 31740];
 
 export const BONUS_PER_LEVEL = 0.2; // %
 
