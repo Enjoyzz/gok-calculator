@@ -22,7 +22,7 @@ definePage({
 const tab = ref('influence');
 
 const baseSkillIcon = [142, 115, 70, 70]
-const baseSkillIconStyle = sprite(baseSkillsAtlas, 512, 256, baseSkillIcon, 32 * 0.8 / 70)
+const baseSkillIconStyle = sprite(baseSkillsAtlas, 512, 256, baseSkillIcon, 28 / 70)
 
 </script>
 
@@ -40,7 +40,7 @@ const baseSkillIconStyle = sprite(baseSkillsAtlas, 512, 256, baseSkillIcon, 32 *
     <v-tab value="influence">
       Умение влияния
       <template #prepend>
-        <v-img :src="iconInfluence" width="28"/>
+          <SkillSlot size="28" color="purple" />
       </template>
 
     </v-tab>

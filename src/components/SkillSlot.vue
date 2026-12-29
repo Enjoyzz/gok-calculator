@@ -8,15 +8,14 @@ import {formatGameNumber} from "@/utils/formatGameNumber.js";
 import {sprite} from "@/utils/sprite.js";
 
 const props = defineProps({
-  type: { type: String, default: 'fire' },   // mask | book | fire | spiral | sword
+  type: { type: String, default: 'sword' },   // mask | book | fire | spiral | sword
   color: { type: String, default: 'green' }, // yellow|purple|green|brown|blue|grey|red
   level: { type: Number, default: null },
-  percent: { type: Number, default: 0 },
+  percent: { type: Number, default: null },
   locked: { type: Boolean, default: false },
   needToOpen: { type: Number, default: 0 },
+  size: { type: Number, default: 48 },
 })
-
-const SIZE = 48 // размер слота, px
 
 // Все координаты: [x, y, w, h] в пикселях атласа
 const colors = {
@@ -40,19 +39,19 @@ const symbols = {
 const LOCK = [140, 121, 86, 133]
 
 const bgStyle = computed(() =>
-  sprite(bgSprite, 512, 512, colors[props.color] ?? colors.green, SIZE / 136),
+  sprite(bgSprite, 512, 512, colors[props.color] ?? colors.green, props.size / 136),
 )
 
 // Символы нарисованы под круг ~68px (половина размера цветного круга)
 const symbolStyle = computed(() =>
-  sprite(symbolSprite, 512, 256, symbols[props.type] ?? symbols.fire, SIZE * 0.85 / 68),
+  sprite(symbolSprite, 512, 256, symbols[props.type] ?? symbols.fire, props.size  * 0.85 / 68),
 )
 
-const lockStyle = sprite(lockSprite, 512, 256, LOCK, SIZE * 1.4 / 2 / LOCK[3])
+const lockStyle = sprite(lockSprite, 512, 256, LOCK, props.size  * 1.4 / 2 / LOCK[3])
 </script>
 
 <template>
-  <div class="skill-slot" :style="{ width: `${SIZE}px`, height: `${SIZE}px` }">
+  <div class="skill-slot" :style="{ width: `${size}px`, height: `${size}px` }">
     <div>
       <div class="sprite" :style="bgStyle" />
       <div class="sprite" :style="symbolStyle" />
@@ -68,7 +67,7 @@ const lockStyle = sprite(lockSprite, 512, 256, LOCK, SIZE * 1.4 / 2 / LOCK[3])
     <template v-if="!locked">
       <div v-if="level && level < 100" class="slot-level">Ур. {{ level }}</div>
       <div v-if="level && level >= 100" class="slot-level">Макс. ур.</div>
-      <div class="slot-sub text-medium-emphasis text-title-small font-weight-bold">{{ percent }}%</div>
+      <div v-if="percent" class="slot-sub text-medium-emphasis text-title-small font-weight-bold">{{ percent }}%</div>
     </template>
   </div>
 </template>
