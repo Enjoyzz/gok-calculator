@@ -6,12 +6,11 @@
 
 // Plugins
 import { registerPlugins } from '@/plugins'
-
 // Components
 import App from './App.vue'
-
 // Composables
 import { createApp } from 'vue'
+import {initMetrika} from "@/metrika.js";
 
 // Styles
 import 'unfonts.css'
@@ -22,6 +21,8 @@ import {
   safeMigrateAllData
 } from "@/stores/migration.js";
 
+
+initMetrika();
 
 const app = createApp(App)
 
@@ -35,6 +36,7 @@ if (checkMigrationNeeded()) {
 }
 
 import { createHead } from '@unhead/vue/client'
+
 const head = createHead()
 app.use(head)
 
